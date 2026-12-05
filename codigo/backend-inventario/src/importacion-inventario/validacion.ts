@@ -1,0 +1,473 @@
+import {
+  CAMPOS_IMPORTACION,
+  CampoImportacion,
+  DEFINICION_CAMPOS,
+  Mapeo,
+  normalizarTexto,
+} from './campos';
+import type { FormatoFecha } from './mapeo-llm.service';
+
+// sc-120 · Validación determinista de las filas importadas.
+// Reutiliza las reglas del registro manual (CU-28/CU-31/CU-32/CU-38):
+//  - serie: obligatoria y con formato /^[A-Z0-9-]{4,30}$/ en tipos con serie;
+//    única en el sistema y dentro del archivo
+//  - MAC: XX:XX:XX:XX:XX:XX (":" o "-"), única en el sistema y en el archivo
+//  - tipo de equipo del catálogo de la empresa, activo y con requiereSerialNumber definido
+//  - bodega activa de la empresa; empresa propia (salvo SUPERUSUARIO)
+//  - consumibles: cantidad entera > 0 y sin serie/MAC
+//  - fecha de adquisición válida y no futura; garantía = fecha + días del tipo
+//  - estado: solo 'En bodega' (estado inicial de todo ingreso)
+// Nunca corrige un valor: si no cumple, la fila queda con error.
+
+export const SERIE_REGEX = /^[A-Z0-9-]{4,30}$/;
+export const MAC_REGEX = /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/;
+export const ESTADO_INICIAL = 'En bodega';
+
+export interface OpcionesNormalizacion {
+  // null = automático (AAAA-MM-DD o DD/MM/AAAA)
+  formato_fecha: FormatoFecha | null;
+  // Pasa la serie a mayúsculas antes de validar ("hwtc-1" → "HWTC-1")
+  serie_mayusculas: boolean;
+  // Unifica la MAC a "XX:XX:XX:XX:XX:XX" (acepta "-" o 12 dígitos seguidos)
+  mac_unificar: boolean;
+}
+
+export const OPCIONES_POR_DEFECTO: OpcionesNormalizacion = {
+  formato_fecha: null,
+  serie_mayusculas: false,
+  mac_unificar: false,
+};
+
+export interface TipoContexto {
+  id_tipo_equipo: number;
+  id_empresa: number | null;
+  nombre: string;
+  requiereSerialNumber: boolean | null;
+  activo: boolean;
+  garantiaDias: number | null;
+  unidadMedida: string | null;
+}
+
+export interface BodegaContexto {
+  id_bodega: number;
+  id_empresa: number | null;
+  nombre: string;
+  activa: boolean;
+}
+
+export interface ContextoValidacion {
+  idEmpresaActor: number;
+  esSuperusuario: boolean;
+  empresas: { id: number; nombre: string }[];
+  tipos: TipoContexto[];
+  bodegas: BodegaContexto[];
+  // Series y MACs ya registradas (MAC en forma canónica, ver macCanonica)
+  seriesExistentes: Set<string>;
+  macsExistentes: Set<string>;
+  hoy: Date;
+}
+
+export interface DatosFila {
+  clase: 'unidad' | 'consumible';
+  id_empresa: number;
+  id_tipo_equipo: number;
+  tipo_equipo: string;
+  id_bodega: number;
+  bodega: string;
+  numero_serie: string | null;
+  mac_address: string | null;
+  modelo: string | null;
+  fecha_adquisicion: string | null;
+  fecha_venc_garantia: string | null;
+  proveedor: string | null;
+  observaciones: string | null;
+  cantidad: number;
+  unidad_medida: string | null;
+}
+
+export interface FilaValidada {
+  fila: number;
+  valores: Partial<Record<CampoImportacion, string>>;
+  datos: DatosFila | null;
+  errores: string[];
+  advertencias: string[];
+}
+
+export interface ResultadoValidacion {
+  filas: FilaValidada[];
+  resumen: {
+    total: number;
+    validas: number;
+    con_error: number;
+    unidades: number;
+    consumibles: number;
+    cantidad_consumibles: number;
+  };
+}
+
+// Errores del mapeo en sí (antes de mirar filas)
+export function erroresDeMapeo(mapeo: Mapeo, columnas: string[]): string[] {
+  const errores: string[] = [];
+  const usadas = new Map<string, CampoImportacion>();
+  for (const campo of Object.keys(mapeo) as CampoImportacion[]) {
+    if (!CAMPOS_IMPORTACION.includes(campo)) {
+      errores.push(`Campo desconocido en el mapeo: ${String(campo)}.`);
+      continue;
+    }
+    const columna = mapeo[campo];
+    if (!columna) continue;
+    if (!columnas.includes(columna)) {
+      errores.push(`La columna "${columna}" no existe en la planilla.`);
+      continue;
+    }
+    const otro = usadas.get(columna);
+    if (otro) {
+      errores.push(
+        `La columna "${columna}" está asignada a dos campos (${otro} y ${campo}).`,
+      );
+    }
+    usadas.set(columna, campo);
+  }
+  for (const def of DEFINICION_CAMPOS) {
+    if (def.obligatorio && !mapeo[def.campo]) {
+      errores.push(`Falta asignar una columna al campo "${def.etiqueta}".`);
+    }
+  }
+  if (!mapeo.numero_serie && !mapeo.cantidad) {
+    errores.push(
+      'Debe asignar al menos la columna "Número de serie" (equipos) o "Cantidad" (consumibles).',
+    );
+  }
+  return errores;
+}
+
+export function macCanonica(mac: string): string {
+  return mac.trim().toUpperCase().replace(/-/g, ':');
+}
+
+function unificarMac(mac: string): string {
+  const limpio = mac.trim().toUpperCase();
+  if (/^[0-9A-F]{12}$/.test(limpio)) {
+    return limpio.match(/.{2}/g)!.join(':');
+  }
+  return limpio.replace(/-/g, ':');
+}
+
+// Fecha → 'AAAA-MM-DD' o null si es inválida (no corrige fechas imposibles)
+export function interpretarFecha(
+  valor: string,
+  formato: FormatoFecha | null,
+): string | null {
+  const v = valor.trim();
+  let anio: number, mes: number, dia: number;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);
+  const barra = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(v);
+  if (iso && (formato === null || formato === 'AAAA-MM-DD')) {
+    [anio, mes, dia] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  } else if (barra && (formato === null || formato === 'DD/MM/AAAA')) {
+    [dia, mes, anio] = [Number(barra[1]), Number(barra[2]), Number(barra[3])];
+  } else if (barra && formato === 'MM/DD/AAAA') {
+    [mes, dia, anio] = [Number(barra[1]), Number(barra[2]), Number(barra[3])];
+  } else {
+    return null;
+  }
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+  if (
+    fecha.getUTCFullYear() !== anio ||
+    fecha.getUTCMonth() !== mes - 1 ||
+    fecha.getUTCDate() !== dia
+  ) {
+    return null;
+  }
+  return fecha.toISOString().slice(0, 10);
+}
+
+function sumarDias(fechaIso: string, dias: number): string {
+  const f = new Date(`${fechaIso}T00:00:00Z`);
+  f.setUTCDate(f.getUTCDate() + dias);
+  return f.toISOString().slice(0, 10);
+}
+
+function fechaLocalIso(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function validarFilas(
+  columnas: string[],
+  filas: string[][],
+  numerosFila: number[],
+  mapeo: Mapeo,
+  opciones: OpcionesNormalizacion,
+  ctx: ContextoValidacion,
+): ResultadoValidacion {
+  const indice = new Map<CampoImportacion, number>();
+  for (const campo of CAMPOS_IMPORTACION) {
+    const col = mapeo[campo];
+    if (col) indice.set(campo, columnas.indexOf(col));
+  }
+  const hoyIso = fechaLocalIso(ctx.hoy);
+  const seriesArchivo = new Map<string, number>();
+  const macsArchivo = new Map<string, number>();
+
+  const resultado: FilaValidada[] = filas.map((celdas, i) => {
+    const numero = numerosFila[i];
+    const valores: Partial<Record<CampoImportacion, string>> = {};
+    for (const [campo, pos] of indice) valores[campo] = celdas[pos] ?? '';
+    const v = (campo: CampoImportacion) => (valores[campo] ?? '').trim();
+    const errores: string[] = [];
+    const advertencias: string[] = [];
+
+    // Empresa
+    let idEmpresa = ctx.idEmpresaActor;
+    if (v('empresa')) {
+      const buscada = normalizarTexto(v('empresa'));
+      const empresa = ctx.empresas.find(
+        (e) =>
+          String(e.id) === buscada || normalizarTexto(e.nombre) === buscada,
+      );
+      if (!empresa) {
+        errores.push(`La empresa "${v('empresa')}" no existe.`);
+      } else if (!ctx.esSuperusuario && empresa.id !== ctx.idEmpresaActor) {
+        errores.push(
+          'No puede importar inventario de otra empresa; solo el Superusuario puede hacerlo.',
+        );
+      } else {
+        idEmpresa = empresa.id;
+      }
+    }
+
+    // Tipo de equipo
+    let tipo: TipoContexto | undefined;
+    if (!v('tipo_equipo')) {
+      errores.push('El tipo de equipo es obligatorio.');
+    } else {
+      const buscado = v('tipo_equipo');
+      const candidatos = ctx.tipos.filter(
+        (t) =>
+          t.id_empresa === idEmpresa &&
+          (/^\d+$/.test(buscado)
+            ? t.id_tipo_equipo === Number(buscado)
+            : normalizarTexto(t.nombre) === normalizarTexto(buscado)),
+      );
+      if (candidatos.length === 0) {
+        errores.push(
+          `El tipo de equipo "${buscado}" no existe en el catálogo de la empresa.`,
+        );
+      } else if (candidatos.length > 1) {
+        errores.push(
+          `Hay más de un tipo de equipo llamado "${buscado}"; use su id.`,
+        );
+      } else if (!candidatos[0].activo) {
+        errores.push(
+          `El tipo de equipo "${candidatos[0].nombre}" está inactivo.`,
+        );
+      } else if (
+        candidatos[0].requiereSerialNumber === null ||
+        candidatos[0].requiereSerialNumber === undefined
+      ) {
+        errores.push(
+          `El tipo de equipo "${candidatos[0].nombre}" no tiene definido si requiere número de serie. Contacte al administrador.`,
+        );
+      } else {
+        tipo = candidatos[0];
+      }
+    }
+
+    // Bodega
+    let bodega: BodegaContexto | undefined;
+    if (!v('bodega')) {
+      errores.push('La bodega es obligatoria.');
+    } else {
+      const buscada = v('bodega');
+      const candidatas = ctx.bodegas.filter(
+        (b) =>
+          b.id_empresa === idEmpresa &&
+          (/^\d+$/.test(buscada)
+            ? b.id_bodega === Number(buscada)
+            : normalizarTexto(b.nombre) === normalizarTexto(buscada)),
+      );
+      if (candidatas.length === 0) {
+        errores.push(`La bodega "${buscada}" no existe en la empresa.`);
+      } else if (candidatas.length > 1) {
+        errores.push(`Hay más de una bodega llamada "${buscada}"; use su id.`);
+      } else if (!candidatas[0].activa) {
+        errores.push(`La bodega "${candidatas[0].nombre}" no está activa.`);
+      } else {
+        bodega = candidatas[0];
+      }
+    }
+
+    // Estado
+    if (
+      v('estado') &&
+      normalizarTexto(v('estado')) !== normalizarTexto(ESTADO_INICIAL)
+    ) {
+      errores.push(
+        `Estado "${v('estado')}" no admitido: todo equipo importado ingresa '${ESTADO_INICIAL}'.`,
+      );
+    }
+
+    const esUnidad = tipo?.requiereSerialNumber === true;
+    const esConsumible = tipo?.requiereSerialNumber === false;
+
+    let serie: string | null = null;
+    let mac: string | null = null;
+    let fecha: string | null = null;
+    let cantidad = 1;
+
+    if (esUnidad) {
+      serie = v('numero_serie');
+      if (opciones.serie_mayusculas) serie = serie.toUpperCase();
+      if (!serie) {
+        errores.push(
+          'El número de serie es obligatorio para este tipo de equipo.',
+        );
+      } else if (!SERIE_REGEX.test(serie)) {
+        errores.push(
+          `Número de serie "${serie}" inválido: 4 a 30 caracteres en mayúsculas, dígitos y guiones, sin espacios.`,
+        );
+      } else if (ctx.seriesExistentes.has(serie)) {
+        errores.push(
+          `El número de serie "${serie}" ya está registrado en el sistema.`,
+        );
+      } else if (seriesArchivo.has(serie)) {
+        errores.push(
+          `El número de serie "${serie}" está repetido en el archivo (fila ${seriesArchivo.get(serie)}).`,
+        );
+      } else {
+        seriesArchivo.set(serie, numero);
+      }
+
+      if (v('cantidad') && v('cantidad') !== '1') {
+        errores.push(
+          'Un equipo con número de serie se importa de a una unidad (cantidad vacía o 1).',
+        );
+      }
+
+      if (v('mac_address')) {
+        mac = opciones.mac_unificar
+          ? unificarMac(v('mac_address'))
+          : v('mac_address').toUpperCase();
+        if (!MAC_REGEX.test(mac)) {
+          errores.push(
+            `MAC "${v('mac_address')}" inválida: formato XX:XX:XX:XX:XX:XX con dígitos hexadecimales.`,
+          );
+        } else {
+          const canonica = macCanonica(mac);
+          if (ctx.macsExistentes.has(canonica)) {
+            errores.push(`La MAC "${mac}" ya está registrada en otro equipo.`);
+          } else if (macsArchivo.has(canonica)) {
+            errores.push(
+              `La MAC "${mac}" está repetida en el archivo (fila ${macsArchivo.get(canonica)}).`,
+            );
+          } else {
+            macsArchivo.set(canonica, numero);
+          }
+        }
+      }
+
+      if (v('fecha_adquisicion')) {
+        fecha = interpretarFecha(
+          v('fecha_adquisicion'),
+          opciones.formato_fecha,
+        );
+        if (!fecha) {
+          errores.push(
+            `Fecha de adquisición "${v('fecha_adquisicion')}" inválida (use ${opciones.formato_fecha ?? 'AAAA-MM-DD o DD/MM/AAAA'}).`,
+          );
+        } else if (fecha > hoyIso) {
+          errores.push('La fecha de adquisición no puede ser futura.');
+        }
+      }
+
+      for (const [campo, max] of [
+        ['modelo', 80],
+        ['proveedor', 80],
+        ['observaciones', 300],
+      ] as [CampoImportacion, number][]) {
+        if (v(campo).length > max) {
+          errores.push(`El campo ${campo} supera los ${max} caracteres.`);
+        }
+      }
+    } else if (esConsumible) {
+      if (v('numero_serie')) {
+        errores.push(
+          `El tipo "${tipo!.nombre}" es consumible y no admite número de serie.`,
+        );
+      }
+      if (v('mac_address')) {
+        errores.push(
+          `El tipo "${tipo!.nombre}" es consumible y no admite MAC.`,
+        );
+      }
+      const texto = v('cantidad');
+      cantidad = Number(texto);
+      if (!texto) {
+        errores.push('La cantidad es obligatoria para consumibles.');
+      } else if (
+        !/^\d+$/.test(texto) ||
+        !Number.isInteger(cantidad) ||
+        cantidad <= 0
+      ) {
+        errores.push(
+          `Cantidad "${texto}" inválida: debe ser un entero mayor a cero.`,
+        );
+      }
+      const ignorados = (
+        [
+          'modelo',
+          'fecha_adquisicion',
+          'proveedor',
+          'observaciones',
+        ] as CampoImportacion[]
+      ).filter((c) => v(c));
+      if (ignorados.length > 0) {
+        advertencias.push(
+          `Para consumibles no se guardan: ${ignorados.join(', ')}.`,
+        );
+      }
+    }
+
+    let datos: DatosFila | null = null;
+    if (errores.length === 0 && tipo && bodega) {
+      datos = {
+        clase: esUnidad ? 'unidad' : 'consumible',
+        id_empresa: idEmpresa,
+        id_tipo_equipo: tipo.id_tipo_equipo,
+        tipo_equipo: tipo.nombre,
+        id_bodega: bodega.id_bodega,
+        bodega: bodega.nombre,
+        numero_serie: esUnidad ? serie : null,
+        mac_address: esUnidad ? mac : null,
+        modelo: esUnidad ? v('modelo') || null : null,
+        fecha_adquisicion: esUnidad ? fecha : null,
+        fecha_venc_garantia:
+          esUnidad && fecha && (tipo.garantiaDias ?? 0) > 0
+            ? sumarDias(fecha, tipo.garantiaDias!)
+            : null,
+        proveedor: esUnidad ? v('proveedor') || null : null,
+        observaciones: esUnidad ? v('observaciones') || null : null,
+        cantidad: esUnidad ? 1 : cantidad,
+        unidad_medida: tipo.unidadMedida,
+      };
+    }
+    return { fila: numero, valores, datos, errores, advertencias };
+  });
+
+  const validas = resultado.filter((f) => f.errores.length === 0);
+  return {
+    filas: resultado,
+    resumen: {
+      total: resultado.length,
+      validas: validas.length,
+      con_error: resultado.length - validas.length,
+      unidades: validas.filter((f) => f.datos?.clase === 'unidad').length,
+      consumibles: validas.filter((f) => f.datos?.clase === 'consumible')
+        .length,
+      cantidad_consumibles: validas
+        .filter((f) => f.datos?.clase === 'consumible')
+        .reduce((s, f) => s + (f.datos?.cantidad ?? 0), 0),
+    },
+  };
+}

@@ -25,6 +25,7 @@ import { SalidasModule } from './salidas/salidas.module';
 import { AlertasModule } from './alertas/alertas.module';
 import { NotificacionesModule } from './notificaciones/notificaciones.module';
 import { TomasInventarioModule } from './tomas-inventario/tomas-inventario.module';
+import { ImportacionInventarioModule } from './importacion-inventario/importacion-inventario.module';
 
 @Module({
   imports: [
@@ -66,6 +67,8 @@ import { TomasInventarioModule } from './tomas-inventario/tomas-inventario.modul
     AlertasModule,
     NotificacionesModule,
     TomasInventarioModule,
+    // sc-120: importación masiva de inventario desde planilla
+    ImportacionInventarioModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
