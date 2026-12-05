@@ -11,7 +11,7 @@ export interface Usuario {
 	fecha_creacion: string;
 	roles?: Rol[];
 	empresa?: Empresa | null;
-	// CU-05: nombre de empresa en el listado consolidado del Superusuario
+	// CU-05: nombre de empresa del usuario
 	empresa_nombre?: string | null;
 }
 
@@ -42,7 +42,7 @@ export interface Rol {
 	descripcion: string;
 }
 
-export type RolNombre = 'SUPERUSUARIO' | 'ADMIN' | 'ADMIN_BODEGA' | 'TECNICO_TERRENO';
+export type RolNombre = 'ADMIN' | 'ADMIN_BODEGA' | 'TECNICO_TERRENO';
 
 export interface LoginDto {
 	nombre_usuario: string;
@@ -556,6 +556,9 @@ export interface FiltrosProductividadTecnicos {
 // Respuesta de GET /transferencias (CU-23)
 export interface Transferencia {
 	id_transferencia: number;
+	// sc-121: aprueba/rechaza solo el ADMIN de la empresa de destino que no la solicitó
+	id_empresa_destino?: number;
+	id_usuario_registro?: number | null;
 	empresa_origen: string;
 	empresa_destino: string;
 	fecha: string | null;
@@ -568,6 +571,9 @@ export interface Transferencia {
 // CU-21: detalle completo al seleccionar una transferencia
 export interface TransferenciaDetalle {
 	id_transferencia: number;
+	// sc-121: aprueba/rechaza solo el ADMIN de la empresa de destino que no la solicitó
+	id_empresa_destino?: number;
+	id_usuario_registro?: number | null;
 	empresa_origen: string;
 	empresa_destino: string;
 	bodega_origen: string | null;

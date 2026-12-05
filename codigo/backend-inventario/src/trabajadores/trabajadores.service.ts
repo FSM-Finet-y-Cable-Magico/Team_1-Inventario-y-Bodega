@@ -1,15 +1,12 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
-import { NOMBRE_FEATURE } from '../feature-flags/feature-flags.config';
 import { Bodega } from '../bodegas/entities/bodega.entity';
 import { StockConsumible } from '../bodegas/entities/stock-consumible.entity';
 import { UnidadEquipo } from '../inventario/entities/unidad-equipo.entity';
@@ -70,21 +67,7 @@ export class TrabajadoresService {
     private readonly trabajadorRepo: Repository<TrabajadorEmpresa>,
     private readonly dataSource: DataSource,
     private readonly auditoriaService: AuditoriaService,
-    private readonly featureFlags: FeatureFlagsService,
   ) {}
-
-  // El @Feature del controlador deja pasar al SUPERUSUARIO si el módulo está
-  // activo en alguna empresa; aquí se exige para la empresa en que se opera.
-  private exigirModulo(idEmpresa: number): void {
-    if (!this.featureFlags.flagsDeEmpresa(idEmpresa).trabajadores) {
-      throw new ForbiddenException({
-        success: false,
-        codigo: 'MODULO_DESACTIVADO',
-        feature: 'trabajadores',
-        message: `El módulo "${NOMBRE_FEATURE.trabajadores}" no está disponible para su empresa.`,
-      });
-    }
-  }
 
   private async obtenerTrabajador(
     manager: EntityManager,
@@ -169,7 +152,6 @@ export class TrabajadoresService {
     actor: ActorTrabajadores,
     filtros: { buscar?: string; incluir_inactivos?: boolean },
   ) {
-    this.exigirModulo(actor.id_empresa);
     const qb = this.trabajadorRepo
       .createQueryBuilder('t')
       .where('t.id_empresa = :empresa', { empresa: actor.id_empresa });
@@ -215,7 +197,6 @@ export class TrabajadoresService {
   }
 
   async detalle(idTrabajador: number, actor: ActorTrabajadores) {
-    this.exigirModulo(actor.id_empresa);
     const trabajador = await this.obtenerTrabajador(
       this.dataSource.manager,
       idTrabajador,
@@ -284,7 +265,6 @@ export class TrabajadoresService {
   // ------------------------------------------------------------ alta / edición
 
   async crear(dto: DatosTrabajadorEntrada, actor: ActorTrabajadores) {
-    this.exigirModulo(actor.id_empresa);
     const datos = validarDatosTrabajador(dto);
 
     const existente = await this.trabajadorRepo.findOne({
@@ -348,7 +328,6 @@ export class TrabajadoresService {
     dto: DatosTrabajadorEntrada & { activo?: unknown },
     actor: ActorTrabajadores,
   ) {
-    this.exigirModulo(actor.id_empresa);
     const trabajador = await this.obtenerTrabajador(
       this.dataSource.manager,
       idTrabajador,
@@ -439,7 +418,6 @@ export class TrabajadoresService {
     dto: { ids_unidades?: unknown; observacion?: unknown },
     actor: ActorTrabajadores,
   ) {
-    this.exigirModulo(actor.id_empresa);
     const ids = Array.isArray(dto.ids_unidades)
       ? [...new Set(dto.ids_unidades.map((v) => Number(v)))]
       : [];
@@ -580,7 +558,6 @@ export class TrabajadoresService {
     },
     actor: ActorTrabajadores,
   ) {
-    this.exigirModulo(actor.id_empresa);
     const observacion = observacionOpcional(dto.observacion);
     const ubicacion =
       typeof dto.ubicacion_fisica === 'string'
@@ -695,7 +672,6 @@ export class TrabajadoresService {
     },
     actor: ActorTrabajadores,
   ) {
-    this.exigirModulo(actor.id_empresa);
     const cantidad = validarCantidad(dto.cantidad);
     const observacion = observacionOpcional(dto.observacion);
 
@@ -806,7 +782,6 @@ export class TrabajadoresService {
     },
     actor: ActorTrabajadores,
   ) {
-    this.exigirModulo(actor.id_empresa);
     const cantidad = validarCantidad(dto.cantidad);
     const observacion = observacionOpcional(dto.observacion);
 

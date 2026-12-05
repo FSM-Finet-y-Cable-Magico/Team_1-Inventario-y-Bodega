@@ -2,10 +2,10 @@
 	import { onMount } from 'svelte';
 	import {
 		getPrestamos, getPrestamoDetalle, registrarPrestamo, registrarRetornoPrestamo,
-		getUnits, getWarehouses, getWarehouseStock, getEmpresas, esAvisoGarantia
+		getUnits, getWarehouses, getWarehouseStock, esAvisoGarantia
 	} from '$lib/api/index';
 	import { userRoles } from '$lib/stores/auth';
-	import type { PrestamoExterno, PrestamoDetalleCompleto, UnidadEquipo, Bodega, Empresa } from '$lib/types';
+	import type { PrestamoExterno, PrestamoDetalleCompleto, UnidadEquipo, Bodega } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import FormField from '$lib/components/FormField.svelte';
@@ -24,10 +24,8 @@
 
 	// CU-83: la tabla muestra los préstamos activos y se filtra por estado y empresa
 	let filtros = $state({ estado: 'ACTIVO', id_empresa: '' });
-	let empresas = $state<Empresa[]>([]);
 	let roles = $state<string[]>([]);
 	userRoles.subscribe((r) => (roles = r));
-	const esSuperusuario = $derived(roles.includes('SUPERUSUARIO'));
 
 	let showCreate = $state(false);
 	let createForm = $state({
@@ -113,12 +111,6 @@
 
 	onMount(async () => {
 		load();
-		// CU-83: el filtro por empresa solo tiene sentido para el Superusuario
-		try {
-			empresas = await getEmpresas();
-		} catch {
-			/* sin permiso: el filtro no se muestra */
-		}
 	});
 
 	// CU-83: recargar al cambiar los filtros
@@ -357,7 +349,7 @@
 		</div>
 	</div>
 
-	<!-- CU-83: filtros por estado y por empresa (empresa solo para SUPERUSUARIO) -->
+	<!-- CU-83: filtro por estado (la empresa es siempre la del usuario, sc-121) -->
 	<div class="flex flex-wrap items-center gap-3 mb-4">
 		<select bind:value={filtros.estado} aria-label="Filtrar por estado"
 			class="px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
@@ -365,15 +357,6 @@
 			<option value="CERRADO">Cerrados</option>
 			<option value="">Todos</option>
 		</select>
-		{#if esSuperusuario && empresas.length > 0}
-			<select bind:value={filtros.id_empresa} aria-label="Filtrar por empresa"
-				class="px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
-				<option value="">Todas las empresas</option>
-				{#each empresas as emp}
-					<option value={String(emp.id)}>{emp.nombre}</option>
-				{/each}
-			</select>
-		{/if}
 	</div>
 
 	{#if error}

@@ -3,7 +3,7 @@
 ## CU-85: reporte de stock actual
 
 - `GET /api/reportes/stock?id_empresa=&id_bodega=&id_tipo_equipo=`
-- Roles: `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO`.
+- Roles: `ADMIN_BODEGA`, `ADMIN`.
 - Los filtros son opcionales. Un usuario que no sea superusuario queda limitado a su empresa; solicitar otra empresa responde `403`.
 - El resultado contiene una fila por combinación de tipo de equipo y bodega, con los cuatro estados exactos, `total_activo`, `umbral_minimo` y `bajo_umbral`.
 - Para equipos serializados, el stock se obtiene contando `unidad_equipo` por estado y el total activo suma esos cuatro estados.
@@ -15,7 +15,7 @@
 ## CU-89: reporte de inventario actual de técnicos
 
 - `GET /api/reportes/tecnicos/inventario?id_empresa=&id_usuario=`
-- Roles: `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO`.
+- Roles: `ADMIN_BODEGA`, `ADMIN`.
 - El filtro `id_usuario` es opcional; vacío devuelve todos los técnicos activos con rol `TECNICO_TERRENO`.
 - Los usuarios no superusuario quedan limitados a su empresa; solicitar otra empresa responde `403`.
 - Los equipos individualizables se leen desde `unidad_equipo` en estado `Asignado a técnico`.
@@ -28,7 +28,7 @@
 ## CU-91: reporte de consumo de consumibles
 
 - `GET /api/reportes/consumo?id_empresa=&id_tipo_equipo=&fecha_desde=&fecha_hasta=`
-- Roles: `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO`; el aislamiento sigue el patrón de CU-85.
+- Roles: `ADMIN_BODEGA`, `ADMIN`; el aislamiento sigue el patrón de CU-85.
 - El rango de fechas admite como máximo 365 días y reutiliza `El rango de fechas no puede superar los 365 días.`.
 - Los ingresos se leen de `orden_ingreso_detalle` y sus órdenes de ingreso cuando las tablas de CU-52/54 están desplegadas.
 - Las entregas se leen de `salida_detalle` + `salida_bodega`, solo para consumibles y dentro del rango.

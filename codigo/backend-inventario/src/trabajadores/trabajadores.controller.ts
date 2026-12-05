@@ -22,7 +22,7 @@ import type { ActorTrabajadores } from './trabajadores.service';
 // Todo el módulo queda detrás del flag 'trabajadores' (sc-118).
 // RolesGuard solo lee @Roles del método, por eso va en cada endpoint.
 // @Feature va ARRIBA de @UseGuards para que el FeatureGuard corra después del JWT.
-const ROLES = ['ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA'];
+const ROLES = ['ADMIN', 'ADMIN_BODEGA'];
 
 @Feature('trabajadores')
 @Controller('trabajadores')

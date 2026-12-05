@@ -36,7 +36,7 @@
 	let changeForm = $state({ estado_nuevo: '' as EstadoUnidad | '', diagnostico: '', motivoPayload: '', observacion: '', ubicacion_fisica: '', simularErrorHistorial: false });
 	const isDev = import.meta.env.DEV;
 	const roles = $derived($userRoles);
-	const puedeEditarUnidad = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const puedeEditarUnidad = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 
 	// CU-48 (E1): etiquetas legibles de los campos sin registrar de la ubicación externa
 	const ETIQUETAS_CAMPO_UBICACION: Record<string, string> = {
@@ -122,7 +122,7 @@
 	let changing = $state(false);
 
 	// CU-78: baja definitiva (el técnico de terreno genera una solicitud;
-	// ADMIN/SUPERUSUARIO/ADMIN_BODEGA la aplican directamente)
+	// ADMIN/ADMIN_BODEGA la aplican directamente)
 	let showBaja = $state(false);
 	let bajaForm = $state({ motivo: '', descripcion_otro: '' });
 	let bajaError = $state('');
@@ -143,7 +143,7 @@
 	const hoyISO = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
 	// El técnico de terreno solo genera una solicitud: la unidad todavía no queda
 	// dada de baja, así que la donación no puede registrarse en ese momento
-	const aplicaBajaDirecta = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const aplicaBajaDirecta = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 	const requiereDatosDonacion = $derived(bajaForm.motivo === MOTIVO_DONACION && aplicaBajaDirecta);
 
 	// CU-72: registrar resultado de revisión (Operativo / Reparación externa / Baja)
@@ -984,9 +984,9 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 			{/if}
 
 			<!-- CU-78: solo el técnico de terreno genera una solicitud de aprobación -->
-			{#if !roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r))}
+			{#if !roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r))}
 				<div class="bg-sky-50 border border-sky-200 text-sky-800 text-sm rounded-md px-3 py-2">
-					Su solicitud quedará pendiente de aprobación de un Administrador o Superusuario.
+					Su solicitud quedará pendiente de aprobación de un Administrador.
 				</div>
 			{/if}
 

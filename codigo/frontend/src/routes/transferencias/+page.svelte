@@ -8,7 +8,7 @@
 	import Badge from '$lib/components/Badge.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import { userRoles, currentUser } from '$lib/stores/auth';
+	import { userRoles, currentUser, authStore } from '$lib/stores/auth';
 	import { Plus, RotateCw, CheckCircle, XCircle, Eye } from '@lucide/svelte';
 
 	let transfers = $state<Transferencia[]>([]);
@@ -56,6 +56,16 @@
 			day: '2-digit', month: '2-digit', year: 'numeric',
 			timeZone: 'America/Santiago'
 		});
+	}
+
+	// CU-21/CU-22 (sc-121): aprueba o rechaza el ADMIN de la empresa de destino,
+	// nunca quien registró la solicitud. El backend lo vuelve a validar.
+	function puedeResolver(t: Transferencia | TransferenciaDetalle): boolean {
+		return (
+			roles.includes('ADMIN') &&
+			t.id_empresa_destino === $authStore.id_empresa &&
+			t.id_usuario_registro !== $currentUser?.id_usuario
+		);
 	}
 
 	// CU-20: la empresa origen es la del usuario autenticado (sin posibilidad de elegir otra)
@@ -269,7 +279,7 @@
 											aria-label="Ver detalle de la transferencia">
 											<Eye class="h-4 w-4" />
 										</button>
-										{#if roles.includes('SUPERUSUARIO') && tr.estado === 'TRANSFERENCIA_PENDIENTE'}
+										{#if puedeResolver(tr) && tr.estado === 'TRANSFERENCIA_PENDIENTE'}
 											<button onclick={() => handleApprove(tr.id_transferencia)}
 												class="p-1.5 rounded-md text-emerald-600 hover:bg-emerald-50 transition-colors"
 												aria-label="Aprobar transferencia">
@@ -467,7 +477,7 @@
 				</div>
 			</div>
 
-			{#if roles.includes('SUPERUSUARIO') && detalle.estado === 'TRANSFERENCIA_PENDIENTE'}
+			{#if puedeResolver(detalle) && detalle.estado === 'TRANSFERENCIA_PENDIENTE'}
 				<div class="flex justify-end gap-3 pt-2 border-t border-border">
 					<Button variant="destructive" onclick={() => { rejectForm = { id: detalle!.id_transferencia, motivo: '' }; rejectError = ''; showDetalle = false; showReject = true; }}>
 						<XCircle class="h-4 w-4" />

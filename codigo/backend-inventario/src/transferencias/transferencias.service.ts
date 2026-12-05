@@ -137,7 +137,7 @@ export class TransferenciasService {
         estado: ESTADO_PENDIENTE,
         unidades_incluidas: unidades.length,
         message:
-          'Solicitud de transferencia registrada. Pendiente de aprobación del Superusuario.',
+          'Solicitud de transferencia registrada. Pendiente de aprobación del Administrador de la empresa de destino.',
       };
     } catch (error) {
       await queryRunner.rollbackTransaction();
@@ -147,11 +147,36 @@ export class TransferenciasService {
     }
   }
 
+  // sc-121: aprueba o rechaza el ADMIN de la empresa de DESTINO (ya no hay SUPERUSUARIO).
+  // Quien registró la solicitud nunca resuelve la suya.
+  private async exigirResolutor(idTransferencia: number, actor: any) {
+    const t = await this.transferenciaRepository.findOne({
+      where: { id_transferencia: idTransferencia },
+    });
+    if (!t) {
+      throw new NotFoundException(
+        `No existe una transferencia pendiente con ID [${idTransferencia}].`,
+      );
+    }
+    if (t.id_empresa_destino !== actor.id_empresa) {
+      throw new ForbiddenException(
+        'Solo el Administrador de la empresa de destino puede aprobar o rechazar esta transferencia.',
+      );
+    }
+    if (t.id_usuario_registro === actor.id_usuario) {
+      throw new ForbiddenException(
+        'No puede aprobar ni rechazar una transferencia que usted mismo solicitó.',
+      );
+    }
+    return t;
+  }
+
   // CU-21 · Aprobando transferencia inter-empresa
   async aprobarTransferencia(
     idTransferencia: number,
     actor: any,
   ): Promise<any> {
+    await this.exigirResolutor(idTransferencia, actor);
     const movimientos = await this.movimientoRepository.find({
       where: {
         referencia_id: idTransferencia,
@@ -249,6 +274,8 @@ export class TransferenciasService {
       );
     }
 
+    await this.exigirResolutor(idTransferencia, actor);
+
     const movimientos = await this.movimientoRepository.find({
       where: {
         referencia_id: idTransferencia,
@@ -292,10 +319,8 @@ export class TransferenciasService {
     });
     if (!t) throw new NotFoundException('Transferencia no encontrada');
 
-    // Aislamiento: un Admin solo ve transferencias donde participa su empresa
-    const isSuperusuario = actor.roles?.includes('SUPERUSUARIO');
+    // Aislamiento: solo se ven transferencias donde participa la empresa del actor
     if (
-      !isSuperusuario &&
       t.id_empresa_origen !== actor.id_empresa &&
       t.id_empresa_destino !== actor.id_empresa
     ) {
@@ -343,6 +368,9 @@ export class TransferenciasService {
 
     return {
       id_transferencia: t.id_transferencia,
+      // sc-121: el frontend muestra aprobar/rechazar solo al ADMIN de destino
+      id_empresa_destino: t.id_empresa_destino,
+      id_usuario_registro: t.id_usuario_registro,
       empresa_origen:
         mapaEmpresas.get(t.id_empresa_origen) ??
         `Empresa ${t.id_empresa_origen}`,
@@ -380,18 +408,14 @@ export class TransferenciasService {
     },
     actor: any,
   ): Promise<any[]> {
-    const isSuperusuario = actor.roles?.includes('SUPERUSUARIO');
-
     const query = this.transferenciaRepository
       .createQueryBuilder('t')
       .orderBy('t.fecha_transferencia', 'DESC');
 
-    if (!isSuperusuario) {
-      query.andWhere(
-        '(t.id_empresa_origen = :empresa OR t.id_empresa_destino = :empresa)',
-        { empresa: actor.id_empresa },
-      );
-    }
+    query.andWhere(
+      '(t.id_empresa_origen = :empresa OR t.id_empresa_destino = :empresa)',
+      { empresa: actor.id_empresa },
+    );
 
     if (filtros.id_empresa) {
       query.andWhere(
@@ -455,6 +479,8 @@ export class TransferenciasService {
 
       resultado.push({
         id_transferencia: t.id_transferencia,
+        id_empresa_destino: t.id_empresa_destino,
+        id_usuario_registro: t.id_usuario_registro,
         empresa_origen:
           mapaEmpresas.get(t.id_empresa_origen) ??
           `Empresa ${t.id_empresa_origen}`,

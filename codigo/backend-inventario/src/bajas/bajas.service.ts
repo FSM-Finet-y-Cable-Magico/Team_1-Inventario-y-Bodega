@@ -60,15 +60,8 @@ export class BajasService {
   ) {}
 
   // Apoyo de CU-78
-  private esSuperusuario(actor: ActorJwt): boolean {
-    return actor.roles?.includes('SUPERUSUARIO') === true;
-  }
-
-  // Apoyo de CU-78
   private aplicaBajaDirecta(actor: ActorJwt): boolean {
-    return ['ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA'].some((r) =>
-      actor.roles?.includes(r),
-    );
+    return ['ADMIN', 'ADMIN_BODEGA'].some((r) => actor.roles?.includes(r));
   }
 
   // Apoyo de CU-78
@@ -102,8 +95,8 @@ export class BajasService {
       where: { id_unidad: idUnidad },
     });
     if (!unidad) throw new NotFoundException('El equipo solicitado no existe.');
-    // Aislamiento por empresa (el Superusuario opera sobre ambas empresas)
-    if (!this.esSuperusuario(actor) && unidad.id_empresa !== actor.id_empresa) {
+    // Aislamiento por empresa
+    if (unidad.id_empresa !== actor.id_empresa) {
       throw new NotFoundException('El equipo solicitado no existe.');
     }
     return unidad;
@@ -139,7 +132,7 @@ export class BajasService {
       actor.id_usuario,
     );
 
-    // CU-78: Administrador/Superusuario aplican la baja directamente
+    // CU-78: Administrador y Administrador de bodega aplican la baja directamente
     if (this.aplicaBajaDirecta(actor)) {
       return this.ejecutarBaja(unidad, dto.motivo.trim(), descripcion, actor);
     }
@@ -190,7 +183,7 @@ export class BajasService {
       estado: BAJA_PENDIENTE,
       numero_serie: unidad.serialNumber,
       message:
-        'Solicitud de baja registrada. Queda pendiente de aprobación de un Administrador o Superusuario.',
+        'Solicitud de baja registrada. Queda pendiente de aprobación de un Administrador.',
     };
   }
 
@@ -330,10 +323,7 @@ export class BajasService {
         `No existe la solicitud de baja con ID [${idSolicitud}].`,
       );
     }
-    if (
-      !this.esSuperusuario(actor) &&
-      solicitud.id_empresa !== actor.id_empresa
-    ) {
+    if (solicitud.id_empresa !== actor.id_empresa) {
       throw new NotFoundException(
         `No existe la solicitud de baja con ID [${idSolicitud}].`,
       );
@@ -353,7 +343,7 @@ export class BajasService {
   ): Promise<Record<string, unknown>[]> {
     const where: FindOptionsWhere<SolicitudBaja> = {};
     if (filtros.estado) where.estado = filtros.estado;
-    if (!this.esSuperusuario(actor)) where.id_empresa = actor.id_empresa;
+    where.id_empresa = actor.id_empresa;
 
     const solicitudes = await this.solicitudRepository.find({
       where,

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { userRoles } from '$lib/stores/auth';
-	import { getDashboard, getMyDashboard, getAlertasActivas } from '$lib/api/index';
+	import { getMyDashboard, getAlertasActivas } from '$lib/api/index';
 	import type { AlertaActiva } from '$lib/types';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { onMount } from 'svelte';
@@ -9,8 +9,8 @@
 	let roles = $state<string[]>([]);
 	userRoles.subscribe((r) => (roles = r));
 
-	// CU-94: alertas activas, solo para Administrador de bodega, Administrador y Superusuario
-	const puedeVerAlertas = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	// CU-94: alertas activas, solo para Administrador de bodega y Administrador
+	const puedeVerAlertas = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 	let alertasActivas = $state<AlertaActiva[]>([]);
 	let loadingAlertas = $state(true);
 	let errorAlertas = $state('');
@@ -65,13 +65,9 @@
 		// a las estadísticas (un error en una no bloquea la otra)
 		if (puedeVerAlertas) cargarAlertas();
 		try {
-			if (roles.includes('SUPERUSUARIO')) {
-				const data = await getDashboard();
-				dashboard = (data?.dashboard_consolidado ?? []).map(mapEmpresa);
-			} else {
-				const data = await getMyDashboard();
-				dashboard = [mapEmpresa(data)];
-			}
+			// sc-121: sin SUPERUSUARIO, cada usuario ve solo el dashboard de su empresa
+			const data = await getMyDashboard();
+			dashboard = [mapEmpresa(data)];
 		} catch (err: unknown) {
 			error = err instanceof Error ? err.message : 'Error al cargar dashboard';
 		} finally {
@@ -160,12 +156,6 @@
 				</div>
 			{/each}
 		</div>
-
-		{#if !roles.includes('SUPERUSUARIO')}
-			<div class="mt-4 bg-blue-50 border border-blue-200 text-blue-700 rounded-md p-4 text-sm">
-				Para ver el dashboard consolidado de ambas empresas, se requiere rol SUPERUSUARIO.
-			</div>
-		{/if}
 	{/if}
 
 	<!-- CU-94: alertas activas (stock bajo umbral, garantía con defecto, préstamo vencido, revisión prolongada) -->

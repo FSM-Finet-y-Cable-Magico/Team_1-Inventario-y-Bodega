@@ -5,7 +5,9 @@
  *  - Empresas: Finet (id 1) y Cable Mágico (id 2)
  *  - Bodegas: una por empresa
  *  - Usuarios:
- *    - superusuario / Super1234  → rol SUPERUSUARIO, empresa Finet
+ *    - superusuario / Super1234  → rol ADMIN, empresa Finet (sc-121: ya no hay rol
+ *      SUPERUSUARIO; se conserva el usuario para no romper datos que lo referencian
+ *      y queda como segundo Administrador de Finet)
  *    - admin_finet / Finet1234   → rol ADMIN, empresa Finet
  *    - admin_cable / Cable1234   → rol ADMIN, empresa Cable Mágico (id 2)
  *    - tecnico_qa / Tecnico1234  → rol TECNICO_TERRENO, empresa Finet
@@ -42,7 +44,7 @@ const USUARIOS_QA = [
     nombre_completo: 'Super Usuario QA',
     password: 'Super1234',
     id_empresa: 1,
-    rol: 'SUPERUSUARIO',
+    rol: 'ADMIN',
   },
   {
     nombre_usuario: 'admin_finet',

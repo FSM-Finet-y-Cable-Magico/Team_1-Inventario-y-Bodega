@@ -6,7 +6,9 @@ import { TransferenciasService } from './transferencias.service';
 // número, así que un movimiento de otro módulo con el mismo id no debe mezclarse.
 type Doble = Record<string, jest.Mock>;
 
-const SUPER = { id_usuario: 1, id_empresa: 1, roles: ['SUPERUSUARIO'] };
+// sc-121: ya no hay SUPERUSUARIO; consulta un ADMIN de la empresa de origen
+const ADMIN_ORIGEN = { id_usuario: 1, id_empresa: 1, roles: ['ADMIN'] };
+const ADMIN_DESTINO = { id_usuario: 3, id_empresa: 2, roles: ['ADMIN'] };
 
 const MOVIMIENTOS = [
   // Transferencia #2: una unidad pendiente de aprobación
@@ -76,6 +78,7 @@ function crearServicio() {
     find: jest.fn(({ where }: { where: Record<string, unknown> }) =>
       Promise.resolve(filtrar(where)),
     ),
+    update: jest.fn().mockResolvedValue(undefined),
   };
   const unidadRepository: Doble = {
     find: jest.fn(
@@ -127,7 +130,7 @@ describe('TransferenciasService · CU-23 estado desde movimientos TRANSFERENCIA_
     const { servicio } = crearServicio();
     const lista = (await servicio.consultarTransferencias(
       {},
-      SUPER,
+      ADMIN_ORIGEN,
     )) as FilaListado[];
     expect(lista).toHaveLength(1);
     expect(lista[0].estado).toBe('TRANSFERENCIA_PENDIENTE');
@@ -138,15 +141,49 @@ describe('TransferenciasService · CU-23 estado desde movimientos TRANSFERENCIA_
     const { servicio } = crearServicio();
     const lista = (await servicio.consultarTransferencias(
       { estado: 'PENDIENTE' },
-      SUPER,
+      ADMIN_ORIGEN,
     )) as FilaListado[];
     expect(lista.map((t) => t.id_transferencia)).toEqual([2]);
   });
 
   it('el detalle lista solo las unidades de la transferencia', async () => {
     const { servicio } = crearServicio();
-    const detalle = (await servicio.consultarDetalle(2, SUPER)) as Detalle;
+    const detalle = (await servicio.consultarDetalle(
+      2,
+      ADMIN_ORIGEN,
+    )) as Detalle;
     expect(detalle.estado).toBe('TRANSFERENCIA_PENDIENTE');
     expect(detalle.unidades.map((u) => u.id_unidad)).toEqual([30]);
+  });
+});
+
+describe('TransferenciasService · sc-121 aprueba el ADMIN de la empresa de destino', () => {
+  it('el ADMIN de la empresa de origen no puede aprobar ni rechazar', async () => {
+    const { servicio } = crearServicio();
+    await expect(
+      servicio.aprobarTransferencia(2, ADMIN_ORIGEN),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      servicio.rechazarTransferencia(2, 'No corresponde', ADMIN_ORIGEN),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('quien registró la solicitud no resuelve la suya', async () => {
+    const { servicio } = crearServicio();
+    const solicitante = { id_usuario: 2, id_empresa: 2, roles: ['ADMIN'] };
+    await expect(
+      servicio.rechazarTransferencia(2, 'No corresponde', solicitante),
+    ).rejects.toThrow('usted mismo solicitó');
+  });
+
+  it('el ADMIN de la empresa de destino rechaza la transferencia', async () => {
+    const { servicio, movimientoRepository } = crearServicio();
+    const r = (await servicio.rechazarTransferencia(
+      2,
+      'No corresponde',
+      ADMIN_DESTINO,
+    )) as { estado: string };
+    expect(r.estado).toBe('TRANSFERENCIA_RECHAZADA');
+    expect(movimientoRepository.update).toHaveBeenCalledTimes(1);
   });
 });

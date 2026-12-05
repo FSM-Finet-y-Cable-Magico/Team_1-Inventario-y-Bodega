@@ -41,11 +41,11 @@
 	const tipoSeleccionado = $derived(tipos.find((t) => t.id_tipo_equipo === createForm.id_tipo_equipo) ?? null);
 	const esConsumible = $derived(tipoSeleccionado?.requiereSerialNumber === false);
 	const roles = $derived($userRoles);
-	const puedeCrearUnidad = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
-	const puedeVerEnRevision = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const puedeCrearUnidad = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const puedeVerEnRevision = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 	// CU-71: la devolución desde cliente la registran los 4 roles
-	const puedeRegistrarDevolucion = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'].includes(r)));
-	const puedeEditarConsumible = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const puedeRegistrarDevolucion = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'].includes(r)));
+	const puedeEditarConsumible = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 	let createError = $state('');
 	let creating = $state(false);
 	let createSuccess = $state('');

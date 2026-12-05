@@ -9,16 +9,16 @@ el aislamiento es manual en el service (patrón de `transferencias`/`bodegas`).
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| POST | `/api/bajas` | `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA`, `TECNICO_TERRENO` | CU-78: registrar baja definitiva. El flujo depende del rol (ver §2). |
+| POST | `/api/bajas` | `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO` | CU-78: registrar baja definitiva. El flujo depende del rol (ver §2). |
 | GET | `/api/bajas` | todos los roles | CU-78: bandeja de solicitudes, filtro `?estado=`. |
-| POST | `/api/bajas/:id/aprobar` | `ADMIN`, `SUPERUSUARIO` | CU-78: aprobar la solicitud → ejecuta la baja real. |
-| POST | `/api/bajas/:id/rechazar` | `ADMIN`, `SUPERUSUARIO` | CU-78: rechazar (motivo obligatorio, máx. 200). |
+| POST | `/api/bajas/:id/aprobar` | `ADMIN` | CU-78: aprobar la solicitud → ejecuta la baja real. |
+| POST | `/api/bajas/:id/rechazar` | `ADMIN` | CU-78: rechazar (motivo obligatorio, máx. 200). |
 
 ## 2. Concepto clave: el flujo depende del rol del actor
 
 | Rol del actor | Qué ocurre en `POST /api/bajas` |
 |---------------|--------------------------------|
-| `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA` | La baja se aplica **directamente**: la unidad pasa a `Dado de baja` (irreversible). No se crea fila en `solicitud_baja`. |
+| `ADMIN`, `ADMIN_BODEGA` | La baja se aplica **directamente**: la unidad pasa a `Dado de baja` (irreversible). No se crea fila en `solicitud_baja`. |
 | `TECNICO_TERRENO` | Se crea una fila en `solicitud_baja` con estado `Pendiente de aprobación`. **La unidad NO cambia de estado.** |
 
 `ADMIN_BODEGA` aplica la baja directa porque ya podía ejecutar la transición a `Dado de baja`
@@ -69,8 +69,7 @@ La constante vive en `bajas.service.ts` (`MOTIVOS_BAJA`) y se replica en el fron
 
 ## 7. Notificación (campana)
 
-`CompaniesService.getMiDashboard()` expone `bajas_pendientes` (solo para `ADMIN`/`SUPERUSUARIO`;
-el Superusuario ve ambas empresas). El `Header.svelte` lo suma al badge junto a las alertas de
+`CompaniesService.getMiDashboard()` expone `bajas_pendientes` (solo para `ADMIN`, de su empresa). El `Header.svelte` lo suma al badge junto a las alertas de
 stock (CU-46) y las transferencias pendientes (CU-20).
 
 ## 8. Dos caminos dan de baja un equipo (pendiente de resolver con el jefe de grupo)

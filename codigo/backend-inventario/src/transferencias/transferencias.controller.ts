@@ -27,21 +27,21 @@ export class TransferenciasController {
 
   // CU-20 · Registrando solicitud de transferencia inter-empresa
   @Post()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   registrar(@Body() dto: CreateTransferenciaDto, @Req() req) {
     return this.transferenciasService.registrarTransferencia(dto, req.user);
   }
 
   // CU-21 · Aprobando transferencia inter-empresa
   @Patch(':id/aprobar')
-  @Roles('SUPERUSUARIO')
+  @Roles('ADMIN')
   aprobar(@Param('id') id: string, @Req() req) {
     return this.transferenciasService.aprobarTransferencia(+id, req.user);
   }
 
   // CU-22 · Rechazando transferencia inter-empresa
   @Patch(':id/rechazar')
-  @Roles('SUPERUSUARIO')
+  @Roles('ADMIN')
   rechazar(
     @Param('id') id: string,
     @Body('observaciones') observaciones: string,
@@ -56,14 +56,14 @@ export class TransferenciasController {
 
   // CU-21 · Aprobando transferencia inter-empresa
   @Get(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   consultarDetalle(@Param('id') id: string, @Req() req) {
     return this.transferenciasService.consultarDetalle(+id, req.user);
   }
 
   // CU-23 · Consultando transferencias inter-empresa
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   consultar(
     @Query('estado') estado: string,
     @Query('id_empresa') id_empresa: string,

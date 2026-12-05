@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { EMPRESAS } from '../companies/companies.service';
 import {
   FEATURES,
   FeatureFlags,
@@ -36,18 +35,9 @@ export class FeatureFlagsService {
     return flags;
   }
 
-  // Flags que rigen para el usuario logueado.
-  // SUPERUSUARIO opera sobre todas las empresas: un módulo le queda activo si
-  // está activo en al menos una empresa (si está apagado en todas, tampoco lo ve).
-  // El resto de los roles usa los flags de la empresa de su token.
+  // Flags que rigen para el usuario logueado: los de la empresa de su token.
+  // (sc-121: ya no existe el SUPERUSUARIO que operaba sobre ambas empresas)
   flagsParaActor(actor: ActorFeatureFlags | null | undefined): FeatureFlags {
-    if (actor?.roles?.includes('SUPERUSUARIO')) {
-      const flags = { ...FLAGS_POR_DEFECTO };
-      for (const flag of FEATURES) {
-        flags[flag] = EMPRESAS.some((e) => this.flagsDeEmpresa(e.id)[flag]);
-      }
-      return flags;
-    }
     return this.flagsDeEmpresa(actor?.id_empresa);
   }
 

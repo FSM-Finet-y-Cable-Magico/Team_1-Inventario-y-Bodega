@@ -49,10 +49,10 @@ Ambas tablas se crean con `CREATE TABLE IF NOT EXISTS` en `scripts/migrar.ts` y 
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| `POST` | `/api/ordenes-ingreso` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-52: registrar orden de ingreso |
-| `GET` | `/api/ordenes-ingreso` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-53: listado con filtros |
-| `GET` | `/api/ordenes-ingreso/:id` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-53: detalle con ítems |
-| `POST` | `/api/ordenes-ingreso/:id/recepcion` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-54: registrar recepción total o parcial |
+| `POST` | `/api/ordenes-ingreso` | ADMIN_BODEGA, ADMIN | CU-52: registrar orden de ingreso |
+| `GET` | `/api/ordenes-ingreso` | ADMIN_BODEGA, ADMIN | CU-53: listado con filtros |
+| `GET` | `/api/ordenes-ingreso/:id` | ADMIN_BODEGA, ADMIN | CU-53: detalle con ítems |
+| `POST` | `/api/ordenes-ingreso/:id/recepcion` | ADMIN_BODEGA, ADMIN | CU-54: registrar recepción total o parcial |
 
 ### Filtros del listado (CU-53)
 
@@ -63,7 +63,6 @@ Ambas tablas se crean con `CREATE TABLE IF NOT EXISTS` en `scripts/migrar.ts` y 
 | `id_proveedor` | Igualdad exacta |
 | `proveedor` | Nombre comercial del proveedor (ILIKE, subconsulta sobre `proveedor`) |
 | `fecha_desde` / `fecha_hasta` | Rango sobre `fecha_documento`, ambos extremos inclusive |
-| `id_empresa` | Empresa destinataria. **Solo lo aplica el Superusuario**; al resto se le ignora porque ya está acotado a la suya |
 
 > El CU pide filtrar por *nombre* del proveedor y el contrato del ticket nombra `id_proveedor`;
 > se aceptan ambos. La página usa `proveedor` (campo de texto) y `id_proveedor` queda disponible
@@ -238,16 +237,14 @@ unidad creada registra su `fecha_adquisicion` y su `fecha_venc_garantia`.
 
 ## Aislamiento por empresa
 
-Manual en el service con el flag `esSuperusuario` (patrón de `usuarios`/`bodegas`, **no**
-`CompanyIsolationGuard`):
+Manual en el service con la empresa del actor (patrón de `usuarios`/`bodegas`, **no**
+`CompanyIsolationGuard`). Desde sc-121 no hay excepción para un SUPERUSUARIO:
 
-- **Superusuario:** indica `id_empresa_destino` en el body. Si no lo envía →
-  *"La empresa destinataria es obligatoria."*
-- **Resto de roles:** se ignora lo que venga en el body y se fuerza `id_empresa_destino` a la
-  empresa del actor. Por eso `id_empresa_destino` es **opcional** en el DTO (igual que
-  `id_empresa` en `CreateBodegaDto`, CU-41), y el frontend solo muestra el selector de empresa
-  al Superusuario.
-- El `GET` del listado filtra por `id_empresa_destino` del actor salvo que sea Superusuario.
+- Se ignora lo que venga en el body y se fuerza `id_empresa_destino` a la empresa del actor.
+  Por eso `id_empresa_destino` es **opcional** en el DTO (igual que `id_empresa` en
+  `CreateBodegaDto`, CU-41), y el frontend no muestra selector de empresa.
+- El `GET` del listado filtra siempre por `id_empresa_destino` del actor (el query `id_empresa`
+  ya no existe).
 - **CU-53, detalle:** `findOne` replica el criterio de `bodegas.verificarPertenencia` — si la
   orden no existe **o** no es de la empresa del actor, lanza el mismo
   `NotFoundException('Orden de ingreso no encontrada')`. Los dos casos son indistinguibles

@@ -9,7 +9,7 @@
 | POST | `/api/auth/login` | público | CU-01: login. Valida usuario+password, maneja intentos fallidos y bloqueo. |
 | POST | `/api/auth/logout` | `AuthGuard('jwt')` | CU-11/12: cierre de sesión (motivo manual o inactividad). |
 | POST | `/api/auth/cambiar-password` | público | CU-10: cambiar contraseña (tras restablecimiento, `debe_cambiar_password`). |
-| POST | `/api/auth/restablecer-password/:id` | `AuthGuard('jwt')`, `RolesGuard`, `@Roles('ADMIN','SUPERUSUARIO')` | CU-10: genera contraseña temporal. |
+| POST | `/api/auth/restablecer-password/:id` | `AuthGuard('jwt')`, `RolesGuard`, `@Roles('ADMIN')` | CU-10: genera contraseña temporal. |
 
 ## 2. Lógica de negocio (`auth.service.ts`)
 

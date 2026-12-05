@@ -24,9 +24,7 @@ const MSG_BLOQUEADO =
 // mayúsculas ni espacios, como los guardan los otros grupos.
 function criterioIdentificador(valor: string) {
   const limpio = (valor ?? '').trim().toLowerCase();
-  return limpio.includes('@')
-    ? { email: limpio }
-    : { nombre_usuario: limpio };
+  return limpio.includes('@') ? { email: limpio } : { nombre_usuario: limpio };
 }
 
 // Autenticación · AuthService (servicio)
@@ -142,11 +140,16 @@ export class AuthService {
       access_token,
       usuario: {
         ...usuarioSeguro,
-        roles:
+        // sc-121: superusuario se traduce a ADMIN; se deja un rol por código
+        roles: (
           usuario.usuarioRoles?.map((ur) => ({
             ...ur.rol,
             nombre_rol: codigoRol(ur.rol.nombre_rol),
-          })) ?? [],
+          })) ?? []
+        ).filter(
+          (r, i, todos) =>
+            todos.findIndex((x) => x.nombre_rol === r.nombre_rol) === i,
+        ),
         empresa: EMPRESAS.find((e) => e.id === usuario.id_empresa) ?? null,
       },
     };

@@ -75,8 +75,8 @@ export class SalidasService {
       where: { id_usuario: dto.id_tecnico, activo: true },
       relations: { usuarioRoles: { rol: true } },
     });
-    const rolesTecnico = (tecnico?.usuarioRoles ?? []).map(
-      (ur) => codigoRol(ur.rol?.nombre_rol),
+    const rolesTecnico = (tecnico?.usuarioRoles ?? []).map((ur) =>
+      codigoRol(ur.rol?.nombre_rol),
     );
     if (!tecnico || !rolesTecnico.includes('TECNICO_TERRENO')) {
       throw new BadRequestException(
@@ -89,7 +89,7 @@ export class SalidasService {
       );
     }
 
-    // Precondición: bodega activa de la empresa (superusuario opera en su contexto)
+    // Precondición: bodega activa de la empresa (siempre la del actor)
     const bodega = await this.dataSource.getRepository(Bodega).findOne({
       where: { id_bodega: dto.id_bodega_origen, id_empresa: idEmpresaContexto },
     });
@@ -343,16 +343,14 @@ export class SalidasService {
   }
 
   // CU-57 · Registrando salida de equipos de bodega a técnico
-  async listarSalidas(idEmpresaContexto: number, esSuperusuario: boolean) {
+  async listarSalidas(idEmpresaContexto: number) {
     const qb = this.salidaRepository
       .createQueryBuilder('salida')
       .leftJoinAndSelect('salida.detalles', 'detalle');
 
-    if (!esSuperusuario) {
-      qb.where('salida.id_empresa = :idEmpresa', {
-        idEmpresa: idEmpresaContexto,
-      });
-    }
+    qb.where('salida.id_empresa = :idEmpresa', {
+      idEmpresa: idEmpresaContexto,
+    });
 
     const salidas = await qb
       .orderBy('salida.id_salida', 'DESC')

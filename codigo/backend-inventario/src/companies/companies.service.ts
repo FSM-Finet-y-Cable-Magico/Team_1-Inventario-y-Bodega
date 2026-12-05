@@ -9,7 +9,7 @@ import { MovimientoInventario } from '../transferencias/entities/movimiento-inve
 import { SolicitudBaja } from '../bajas/entities/solicitud-baja.entity';
 
 const ESTADO_TRANSFERENCIA_PENDIENTE = 'TRANSFERENCIA_PENDIENTE';
-// CU-78: solicitudes de baja que esperan la decisión de un Administrador/Superusuario
+// CU-78: solicitudes de baja que esperan la decisión de un Administrador
 const ESTADO_BAJA_PENDIENTE = 'Pendiente de aprobación';
 // CU-79: estado terminal cuyas unidades quedan fuera del inventario activo
 const ESTADO_DADO_DE_BAJA = 'Dado de baja';
@@ -58,10 +58,12 @@ export class CompaniesService {
   }
 
   // CU-15 · Consultando dashboard consolidado de ambas empresas
-  async getDashboard(): Promise<any> {
+  // sc-121: sin SUPERUSUARIO nadie ve las dos empresas. El ADMIN recibe el mismo
+  // formato, pero solo con su propia empresa.
+  async getDashboard(actor: { id_empresa: number }): Promise<any> {
     const resultado: any[] = [];
 
-    for (const empresa of EMPRESAS) {
+    for (const empresa of EMPRESAS.filter((e) => e.id === actor.id_empresa)) {
       resultado.push(
         await this.getEstadisticasEmpresa(empresa.id, empresa.nombre),
       );
@@ -122,13 +124,11 @@ export class CompaniesService {
       id_transferencia: In(idsTransferencias),
     });
 
-    const isSuperusuario = actor.roles?.includes('SUPERUSUARIO');
     const mapaEmpresas = new Map(EMPRESAS.map((e) => [e.id, e.nombre]));
 
     return transferencias
       .filter(
         (t) =>
-          isSuperusuario ||
           t.id_empresa_origen === actor.id_empresa ||
           t.id_empresa_destino === actor.id_empresa,
       )
@@ -153,16 +153,11 @@ export class CompaniesService {
     id_empresa: number;
     roles?: string[];
   }): Promise<any[]> {
-    const puedeAprobar = ['ADMIN', 'SUPERUSUARIO'].some((r) =>
-      actor.roles?.includes(r),
-    );
+    const puedeAprobar = actor.roles?.includes('ADMIN') ?? false;
     if (!puedeAprobar) return [];
 
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO');
     const solicitudes = await this.solicitudBajaRepository.find({
-      where: esSuperusuario
-        ? { estado: ESTADO_BAJA_PENDIENTE }
-        : { estado: ESTADO_BAJA_PENDIENTE, id_empresa: actor.id_empresa },
+      where: { estado: ESTADO_BAJA_PENDIENTE, id_empresa: actor.id_empresa },
       order: { fecha_solicitud: 'DESC' },
     });
     if (solicitudes.length === 0) return [];

@@ -54,7 +54,7 @@ export class ReportesController {
 
   // CU-93 · Exportando reporte a PDF
   @Get('exportar/:tipo/pdf')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   async exportarPdf(
     @Param('tipo') tipo: string,
     @Query() query: Record<string, string>,
@@ -76,7 +76,7 @@ export class ReportesController {
 
   // CU-85 · Generando reporte de stock actual
   @Get('stock')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   getStock(
     @Query('id_empresa') idEmpresa: string | undefined,
     @Query('id_bodega') idBodega: string | undefined,
@@ -95,7 +95,7 @@ export class ReportesController {
 
   // CU-86 · Generando reporte de movimientos de inventario
   @Get('movimientos')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   getMovimientos(
     @Query('id_empresa') idEmpresa: string | undefined,
     @Query('id_bodega') idBodega: string | undefined,
@@ -122,7 +122,7 @@ export class ReportesController {
 
   // CU-88 · Generando reporte de garantías
   @Get('garantias')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   getGarantias(
     @Query('id_empresa') idEmpresa: string | undefined,
     @Query('id_tipo_equipo') idTipoEquipo: string | undefined,
@@ -141,7 +141,7 @@ export class ReportesController {
 
   // CU-89 · Generando reporte de inventario actual de técnicos
   @Get('tecnicos/inventario')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   getInventarioTecnicos(
     @Query('id_empresa') idEmpresa: string | undefined,
     @Query('id_usuario') idUsuario: string | undefined,
@@ -158,7 +158,7 @@ export class ReportesController {
 
   // CU-91 · Generando reporte de consumo de consumibles
   @Get('consumo')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   getConsumo(
     @Query('id_empresa') idEmpresa: string | undefined,
     @Query('id_tipo_equipo') idTipoEquipo: string | undefined,
@@ -179,7 +179,7 @@ export class ReportesController {
 
   // CU-87 · Generando reporte de equipos instalados por cliente
   @Get('equipos-instalados')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   getEquiposInstalados(
     @Query('rut') rut: string | undefined,
     @Query('nombre') nombre: string | undefined,
@@ -201,7 +201,7 @@ export class ReportesController {
 
   // CU-90 · Generando reporte de productividad de técnicos
   @Get('tecnicos/productividad')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   getTecnicosProductividad(
     @Query('empresa') empresa: string | undefined,
     @Query('id_empresa') idEmpresa: string | undefined,
@@ -224,7 +224,7 @@ export class ReportesController {
 
   // CU-92 · Exportando reporte a Excel
   @Get('exportar/excel')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   async exportarExcel(
     @Query('tipo') tipo: string,
     @Query('id_empresa') idEmpresa: string | undefined,
@@ -272,7 +272,7 @@ export class ReportesController {
 
   // CU-92 · Exportando reporte a Excel
   @Get(':tipo/exportar/excel')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   async exportarExcelPorTipo(
     @Param('tipo') tipo: string,
     @Query('id_empresa') idEmpresa: string | undefined,

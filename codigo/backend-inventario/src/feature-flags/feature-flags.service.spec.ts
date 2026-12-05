@@ -64,15 +64,14 @@ describe('FeatureFlagsService', () => {
     ).toBe(true);
   });
 
-  it('SUPERUSUARIO ve el módulo si está activo en al menos una empresa', () => {
-    const apagado = new FeatureFlagsService({});
-    const superu = { id_empresa: 1, roles: ['SUPERUSUARIO'] };
-    expect(apagado.estaActivo('usuarios', superu)).toBe(false);
-
+  it('sc-121: cada actor ve solo los flags de su empresa', () => {
     const enCableMagico = new FeatureFlagsService({
       FEATURE_USUARIOS_EMPRESA_2: 'true',
     });
-    expect(enCableMagico.estaActivo('usuarios', superu)).toBe(true);
+    const adminFinet = { id_empresa: 1, roles: ['ADMIN'] };
+    const adminCable = { id_empresa: 2, roles: ['ADMIN'] };
+    expect(enCableMagico.estaActivo('usuarios', adminFinet)).toBe(false);
+    expect(enCableMagico.estaActivo('usuarios', adminCable)).toBe(true);
   });
 });
 

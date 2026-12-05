@@ -46,11 +46,6 @@ export class DonacionesService {
   ) {}
 
   // Apoyo de CU-80
-  private esSuperusuario(actor: ActorJwt): boolean {
-    return actor.roles?.includes('SUPERUSUARIO') === true;
-  }
-
-  // Apoyo de CU-80
   private digitoVerificadorValido(rut: string): boolean {
     const [cuerpo, dv] = rut.split('-');
     let suma = 0;
@@ -142,13 +137,11 @@ export class DonacionesService {
   // CU-80 · Registrando donación de equipos dados de baja
   async listarCandidatas(actor: ActorJwt): Promise<Record<string, unknown>[]> {
     const unidades = await this.unidadRepository.find({
-      where: this.esSuperusuario(actor)
-        ? { estado: ESTADO_DADO_DE_BAJA, motivoBaja: MOTIVO_DONACION }
-        : {
-            estado: ESTADO_DADO_DE_BAJA,
-            motivoBaja: MOTIVO_DONACION,
-            id_empresa: actor.id_empresa,
-          },
+      where: {
+        estado: ESTADO_DADO_DE_BAJA,
+        motivoBaja: MOTIVO_DONACION,
+        id_empresa: actor.id_empresa,
+      },
       relations: { tipoEquipo: true },
     });
     if (unidades.length === 0) return [];
@@ -212,7 +205,7 @@ export class DonacionesService {
       (id) => !unidades.some((u) => u.id_unidad === id),
     );
     for (const u of unidades) {
-      if (!this.esSuperusuario(actor) && u.id_empresa !== actor.id_empresa) {
+      if (u.id_empresa !== actor.id_empresa) {
         invalidos.push(`${u.serialNumber} (pertenece a otra empresa)`);
       } else if (u.estado !== ESTADO_DADO_DE_BAJA) {
         invalidos.push(`${u.serialNumber} (estado actual: ${u.estado})`);
@@ -298,7 +291,7 @@ export class DonacionesService {
   // CU-80 · Registrando donación de equipos dados de baja
   async listar(actor: ActorJwt): Promise<Record<string, unknown>[]> {
     const donaciones = await this.donacionRepository.find({
-      where: this.esSuperusuario(actor) ? {} : { id_empresa: actor.id_empresa },
+      where: { id_empresa: actor.id_empresa },
       order: { fecha_donacion: 'DESC', id_donacion: 'DESC' },
     });
     if (donaciones.length === 0) return [];
@@ -337,10 +330,7 @@ export class DonacionesService {
       throw new NotFoundException(
         `No existe la donación con ID [${idDonacion}].`,
       );
-    if (
-      !this.esSuperusuario(actor) &&
-      donacion.id_empresa !== actor.id_empresa
-    ) {
+    if (donacion.id_empresa !== actor.id_empresa) {
       throw new NotFoundException(
         `No existe la donación con ID [${idDonacion}].`,
       );

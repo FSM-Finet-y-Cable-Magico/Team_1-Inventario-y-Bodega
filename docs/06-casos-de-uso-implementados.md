@@ -34,7 +34,7 @@
 | 12 | Cierre por inactividad | `auth` | `+layout` |
 | 13 | Contexto de empresa (multiempresa) | `auth`, guards | `+layout`, `stores/auth` |
 | 14 | Empresa sin asignación (restricción) | `auth` (login), `CompanyIsolationGuard` | — |
-| 15 | Dashboard consolidado (superusuario) | `companies` | `/dashboard` |
+| 15 | Dashboard consolidado (sc-121: solo la empresa del ADMIN) | `companies` | `/dashboard` |
 | 16 | Mi dashboard por empresa | `companies` | `/dashboard` |
 | 17 | Crear registro con aislamiento de empresa | `inventario` (`CompanyIsolationGuard`) | `/catalogo` |
 | 18 | Editar registro con aislamiento de empresa | `inventario` (`CompanyIsolationGuard`) | `/catalogo/[id]` |

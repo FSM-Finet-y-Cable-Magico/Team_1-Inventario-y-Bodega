@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import { FEATURE_KEY } from '../feature-flags/feature-flags.config';
 import {
@@ -254,7 +254,6 @@ describe('sc-119 · controlador detrás del flag y con roles por endpoint', () =
     for (const m of metodos) {
       expect(Reflect.getMetadata('roles', proto[m] as object)).toEqual([
         'ADMIN',
-        'SUPERUSUARIO',
         'ADMIN_BODEGA',
       ]);
     }
@@ -270,7 +269,6 @@ interface Escenario {
   tipo?: Partial<TipoEquipo> | null;
   stock?: Partial<StockConsumible> | null;
   saldo?: Partial<InventarioTrabajador> | null;
-  flags?: FeatureFlagsService;
 }
 
 function crear(e: Escenario = {}) {
@@ -316,7 +314,6 @@ function crear(e: Escenario = {}) {
     {} as never,
     dataSource as never,
     auditoria as never,
-    e.flags ?? FLAGS_ON,
   );
   return { service, guardados, auditoria, manager };
 }
@@ -330,24 +327,14 @@ const TRABAJADOR = {
 };
 
 describe('sc-119 · TrabajadoresService', () => {
-  it('con el flag apagado para la empresa responde 403 MODULO_DESACTIVADO', async () => {
-    const { service } = crear({ flags: FLAGS_OFF });
-    await expect(service.listar(ACTOR, {})).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
-    // el SUPERUSUARIO tampoco opera en una empresa con el módulo apagado
-    const { service: s2 } = crear({
-      flags: new FeatureFlagsService({
-        FEATURE_TRABAJADORES_EMPRESA_2: 'true',
-      }),
+  it('el flag se evalúa con la empresa del actor (FeatureGuard, sc-121)', () => {
+    expect(FLAGS_ON.estaActivo('trabajadores', ACTOR)).toBe(true);
+    expect(FLAGS_OFF.estaActivo('trabajadores', ACTOR)).toBe(false);
+    // activo solo en Cable Mágico: un ADMIN de Finet no lo ve
+    const soloCable = new FeatureFlagsService({
+      FEATURE_TRABAJADORES_EMPRESA_2: 'true',
     });
-    await expect(
-      s2.asignarEquipos(
-        3,
-        { ids_unidades: [1] },
-        { ...ACTOR, roles: ['SUPERUSUARIO'] },
-      ),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(soloCable.estaActivo('trabajadores', ACTOR)).toBe(false);
   });
 
   it('asigna equipos En bodega: estado, historial, movimiento y auditoría', async () => {

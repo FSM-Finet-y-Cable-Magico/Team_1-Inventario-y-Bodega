@@ -211,19 +211,15 @@ export class UnitsService {
 
   // CU-77 · Consultando listado de equipos en revisión
   async listarEnRevision(actor: any) {
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO');
-
     const qb = this.unitRepository
       .createQueryBuilder('unidad')
       .leftJoinAndSelect('unidad.tipoEquipo', 'tipoEquipo')
       .where('unidad.estado = :estado', { estado: 'En revisión' });
 
-    // CU-77: aislamiento por empresa, salvo Superusuario (ve ambas empresas)
-    if (!esSuperusuario) {
-      qb.andWhere('unidad.id_empresa = :idEmpresa', {
-        idEmpresa: actor.id_empresa,
-      });
-    }
+    // CU-77: aislamiento por empresa
+    qb.andWhere('unidad.id_empresa = :idEmpresa', {
+      idEmpresa: actor.id_empresa,
+    });
 
     const unidades = await qb.orderBy('unidad.id_unidad', 'ASC').getMany();
     if (unidades.length === 0) return [];

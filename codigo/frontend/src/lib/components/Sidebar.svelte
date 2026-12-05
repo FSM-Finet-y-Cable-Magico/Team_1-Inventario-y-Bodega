@@ -26,7 +26,7 @@
 	import { page } from '$app/stores';
 	import { logout as apiLogout } from '$lib/api/index';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	type RolNombre = 'SUPERUSUARIO' | 'ADMIN' | 'ADMIN_BODEGA' | 'TECNICO_TERRENO';
+	type RolNombre = 'ADMIN' | 'ADMIN_BODEGA' | 'TECNICO_TERRENO';
 
 	interface NavItem {
 		label: string;
@@ -36,27 +36,27 @@
 	}
 
 	const navItems: NavItem[] = [
-		{ label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard', roles: ['SUPERUSUARIO', 'ADMIN'] },
+		{ label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard', roles: ['ADMIN'] },
 		// CU-61: vista móvil del técnico (trabajos del día + inventario personal)
 		{ label: 'Mi jornada', icon: Smartphone, path: '/jornada', roles: ['TECNICO_TERRENO'] },
-		{ label: 'Usuarios', icon: Users, path: '/usuarios', roles: ['SUPERUSUARIO', 'ADMIN'] },
-		{ label: 'Catálogo', icon: Package, path: '/catalogo', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Unidades', icon: Wrench, path: '/unidades', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
-		{ label: 'Bodegas', icon: Warehouse, path: '/bodegas', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] },
+		{ label: 'Usuarios', icon: Users, path: '/usuarios', roles: ['ADMIN'] },
+		{ label: 'Catálogo', icon: Package, path: '/catalogo', roles: ['ADMIN', 'ADMIN_BODEGA'] },
+		{ label: 'Unidades', icon: Wrench, path: '/unidades', roles: ['ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
+		{ label: 'Bodegas', icon: Warehouse, path: '/bodegas', roles: ['ADMIN', 'ADMIN_BODEGA'] },
 		// CU-97: toma de inventario físico
-		{ label: 'Toma de inventario', icon: ClipboardCheck, path: '/tomas-inventario', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Salidas', icon: Truck, path: '/salidas', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
+		{ label: 'Toma de inventario', icon: ClipboardCheck, path: '/tomas-inventario', roles: ['ADMIN', 'ADMIN_BODEGA'] },
+		{ label: 'Salidas', icon: Truck, path: '/salidas', roles: ['ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
 		// sc-119: trabajadores de la empresa (flag 'trabajadores')
-		{ label: 'Trabajadores', icon: Contact, path: '/trabajadores', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Transferencias', icon: ArrowLeftRight, path: '/transferencias', roles: ['SUPERUSUARIO', 'ADMIN'] },
+		{ label: 'Trabajadores', icon: Contact, path: '/trabajadores', roles: ['ADMIN', 'ADMIN_BODEGA'] },
+		{ label: 'Transferencias', icon: ArrowLeftRight, path: '/transferencias', roles: ['ADMIN'] },
 		// CU-78: bandeja de solicitudes de baja definitiva
-		{ label: 'Bajas', icon: Ban, path: '/bajas', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
+		{ label: 'Bajas', icon: Ban, path: '/bajas', roles: ['ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
 		// CU-81: préstamos externos de equipos
-		{ label: 'Préstamos', icon: HandCoins, path: '/prestamos', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Proveedores', icon: Truck, path: '/proveedores', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Órdenes de ingreso', icon: ClipboardList, path: '/ordenes-ingreso', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Auditoría', icon: ScrollText, path: '/auditoria', roles: ['SUPERUSUARIO', 'ADMIN'] },
-		{ label: 'Reportes', icon: BarChart3, path: '/reportes', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] }
+		{ label: 'Préstamos', icon: HandCoins, path: '/prestamos', roles: ['ADMIN', 'ADMIN_BODEGA'] },
+		{ label: 'Proveedores', icon: Truck, path: '/proveedores', roles: ['ADMIN', 'ADMIN_BODEGA'] },
+		{ label: 'Órdenes de ingreso', icon: ClipboardList, path: '/ordenes-ingreso', roles: ['ADMIN', 'ADMIN_BODEGA'] },
+		{ label: 'Auditoría', icon: ScrollText, path: '/auditoria', roles: ['ADMIN'] },
+		{ label: 'Reportes', icon: BarChart3, path: '/reportes', roles: ['ADMIN', 'ADMIN_BODEGA'] }
 	];
 
 	// En pantallas angostas (celular) el menú parte colapsado para no tapar el contenido

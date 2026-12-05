@@ -23,7 +23,7 @@ La base de datos es **PostgreSQL 16**. Se definen **3 artefactos** que conviven:
 
 ### `rol` — roles del sistema
 `id_rol` PK · `nombre_rol` UNIQUE NOT NULL · `descripcion`
-Roles en uso: `SUPERUSUARIO`, `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO`.
+Roles en uso: `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO`.
 
 ### `usuario` — usuarios
 `id_usuario` PK · `id_empresa` (nullable) · `nombre_completo` NOT NULL ·
@@ -57,7 +57,7 @@ FK → `tipo_equipo`.
 `motivo` (40) NOT NULL · `motivo_otro` (200) · `estado` (30) NOT NULL · `id_usuario_aprobador` ·
 `fecha_solicitud` · `fecha_resolucion` · `motivo_rechazo` (200)
 FK → `unidad_equipo`. Estados: `Pendiente de aprobación | Aprobada | Rechazada`.
-Solo la generan los técnicos de terreno: ADMIN/SUPERUSUARIO/ADMIN_BODEGA aplican la baja directa
+Solo la generan los técnicos de terreno: ADMIN/ADMIN_BODEGA aplican la baja directa
 y no crean fila aquí.
 
 ### `donacion` / `donacion_detalle` — donaciones de equipos dados de baja (CU-80)
@@ -258,9 +258,9 @@ Reglas asociadas:
 ### 2.3 Transferencias y estado de inventario
 - La solicitud de transferencia crea `transferencia_equipo` + un `movimiento_inventario` por unidad
   con `tipo_movimiento = TRANSFERENCIA_PENDIENTE`.
-- Al **aprobar** (solo SUPERUSUARIO): movimientos → `TRANSFERENCIA_APROBADA` y la unidad cambia
+- Al **aprobar** (ADMIN de la empresa de destino, sc-121): movimientos → `TRANSFERENCIA_APROBADA` y la unidad cambia
   `id_empresa` + `id_bodega_actual` al destino (CU-21).
-- Al **rechazar** (solo SUPERUSUARIO, motivo obligatorio ≤200, CU-22): movimientos →
+- Al **rechazar** (ADMIN de la empresa de destino, motivo obligatorio ≤200, CU-22): movimientos →
   `TRANSFERENCIA_RECHAZADA`, no toca inventario.
 - Antes de aprobar se verifica que todas las unidades sigan `En bodega` (CU-21 Excepción 1).
 

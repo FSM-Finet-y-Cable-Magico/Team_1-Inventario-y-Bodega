@@ -19,12 +19,12 @@ equipo.
 | Transiciones | `En bodega → Asignado a trabajador` (solo por `POST /trabajadores/:id/equipos`, que exige el trabajador; el cambio de estado genérico lo rechaza con un mensaje que indica usar "Asignar a trabajador"). `Asignado a trabajador → En bodega` (por `POST /trabajadores/equipos/:id/devolver` con bodega de destino, o por el cambio genérico) y `→ En revisión` (cambio genérico con diagnóstico, CU-40), por analogía con `Asignado a técnico`. Al salir del estado se limpia `id_trabajador_asignado`. |
 | Consumibles | Por cantidad (> 0, hasta 2 decimales). Entregar descuenta `stock_consumible` de la bodega elegida (mismo mensaje de stock insuficiente que CU-62) y suma al saldo `inventario_trabajador`. Devolver resta del saldo (no más de lo que tiene) y repone (o crea) el stock de la bodega elegida. |
 | Aislamiento | Todo opera en la empresa del token (`CompanyIsolationGuard`). Unidades, bodegas y trabajadores de otra empresa se rechazan. |
-| Flag | `@Feature('trabajadores')` en el controlador + chequeo en el servicio con el flag **de la empresa en que se opera** (así el SUPERUSUARIO no opera en una empresa con el módulo apagado). |
+| Flag | `@Feature('trabajadores')` en el controlador, evaluado con la empresa del actor (sc-121 quitó el chequeo extra del servicio, que solo existía por el SUPERUSUARIO). |
 | Desactivar trabajador | `PATCH /trabajadores/:id { activo: false }`. Se rechaza (409) si tiene equipos o consumibles asignados. A un trabajador inactivo no se le entrega nada. |
 
 ## 2. Endpoints
 
-Todos con `AuthGuard('jwt')`, `CompanyIsolationGuard`, `RolesGuard` (`ADMIN`, `SUPERUSUARIO`,
+Todos con `AuthGuard('jwt')`, `CompanyIsolationGuard`, `RolesGuard` (`ADMIN`,
 `ADMIN_BODEGA`, declarado en cada método) y `FeatureGuard`.
 
 | Método | Ruta | Descripción |
@@ -82,5 +82,5 @@ Ver `docs/03-base-de-datos.md` § sc-119. Cambios solo aditivos en `scripts/migr
 `src/trabajadores/trabajadores.spec.ts` (22 pruebas): validación de datos (RUT, teléfono,
 errores por campo, cantidad), máquina de estados, bloqueo del cambio genérico, limpieza del
 trabajador al pasar a revisión, ubicación externa en la ficha, metadata de flag y roles por
-endpoint, flag apagado (también para SUPERUSUARIO), asignación y devolución de equipos y
+endpoint, flag evaluado con la empresa del actor, asignación y devolución de equipos y
 consumibles, stock insuficiente, tipos serializados y saldo insuficiente.

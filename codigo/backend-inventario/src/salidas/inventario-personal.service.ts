@@ -180,7 +180,7 @@ export class InventarioPersonalService {
     const esPropio = actor?.id_usuario === idTecnico;
     const rolesActor: string[] = actor?.roles ?? [];
     const esSupervisor = rolesActor.some((r) =>
-      ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r),
+      ['ADMIN', 'ADMIN_BODEGA'].includes(r),
     );
 
     // Un técnico solo puede ver su propio inventario; los roles de gestión, el de su empresa

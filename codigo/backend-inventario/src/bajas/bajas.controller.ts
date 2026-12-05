@@ -24,28 +24,28 @@ export class BajasController {
 
   // CU-78 · Registrando baja definitiva de equipo
   @Post()
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   registrar(@Body() dto: CreateBajaDto, @CurrentUser() actor: ActorJwt) {
     return this.bajasService.registrar(dto, actor);
   }
 
   // CU-78 · Registrando baja definitiva de equipo
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   listar(@Query('estado') estado: string, @CurrentUser() actor: ActorJwt) {
     return this.bajasService.listar({ estado }, actor);
   }
 
   // CU-78 · Registrando baja definitiva de equipo
   @Post(':id/aprobar')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   aprobar(@Param('id') id: string, @CurrentUser() actor: ActorJwt) {
     return this.bajasService.aprobar(+id, actor);
   }
 
   // CU-78 · Registrando baja definitiva de equipo
   @Post(':id/rechazar')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   rechazar(
     @Param('id') id: string,
     @Body('motivo_rechazo') motivoRechazo: string,
