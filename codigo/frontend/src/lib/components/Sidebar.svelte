@@ -20,6 +20,7 @@
 		Smartphone
 	} from '@lucide/svelte';
 	import { authStore, userRoles } from '$lib/stores/auth';
+	import { featureFlags, rutaDisponible } from '$lib/stores/feature-flags';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { logout as apiLogout } from '$lib/api/index';
@@ -61,7 +62,12 @@
 	let roles: RolNombre[] = [];
 	userRoles.subscribe((r) => (roles = r));
 
-	const visibleItems = $derived(navItems.filter((item) => item.roles.some((r) => roles.includes(r))));
+	// sc-118: además del rol, se ocultan los módulos desactivados para la empresa
+	const visibleItems = $derived(
+		navItems.filter(
+			(item) => item.roles.some((r) => roles.includes(r)) && rutaDisponible(item.path, $featureFlags)
+		)
+	);
 
 	function isActive(path: string) {
 		return $page.url.pathname.startsWith(path);
