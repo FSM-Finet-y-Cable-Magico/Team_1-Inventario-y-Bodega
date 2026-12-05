@@ -14,7 +14,8 @@
   `salidas` (salidas a técnico, `docs/05-backend/salidas.md`), `health`.
   `inventario` (catálogo + unidades), `transferencias`, `bajas`, `donaciones`, `prestamos`, `health`,
   `alertas` (alertas activas del dashboard, `docs/05-backend/alertas.md`),
-  `notificaciones` (campana persistida, `docs/05-backend/notificaciones.md`, CU-96).
+  `notificaciones` (campana persistida, `docs/05-backend/notificaciones.md`, CU-96),
+  `importacion-inventario` (carga masiva desde Excel/CSV, `docs/05-backend/importacion-inventario.md`, sc-120).
 
 ## 2. Seguridad transversal (obligatorio en todo endpoint)
 
