@@ -728,6 +728,8 @@ export async function confirmarImportacion(
 		'/inventario/importacion/confirmar',
 		formularioImportacion(archivo, mapeo, opciones)
 	);
+}
+
 // sc-118: módulos activos para la empresa del usuario logueado.
 // Respuesta común { success, data, message }.
 export async function getFeatureFlags(): Promise<import('$lib/types').FeatureFlagsEmpresa> {
