@@ -180,6 +180,10 @@
 				</Button>
 			{/if}
 			{#if puedeCrearUnidad}
+				<!-- sc-120: importación masiva desde planilla -->
+				<Button variant="secondary" onclick={() => goto('/unidades/importar')}>
+					Importar planilla
+				</Button>
 				<Button onclick={() => (showCreate = true)}>
 					<Plus class="h-4 w-4" />
 					Registrar unidad

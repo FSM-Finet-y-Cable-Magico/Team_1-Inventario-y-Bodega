@@ -17,7 +17,8 @@
   `notificaciones` (campana persistida, `docs/05-backend/notificaciones.md`, CU-96),
   `feature-flags` (módulos activables por empresa, `docs/05-backend/feature-flags.md`, sc-118),
   `trabajadores` (trabajadores de la empresa y asignación de equipos/consumibles,
-  `docs/05-backend/trabajadores.md`, sc-119).
+  `docs/05-backend/trabajadores.md`, sc-119),
+  `importacion-inventario` (carga masiva desde Excel/CSV, `docs/05-backend/importacion-inventario.md`, sc-120).
 - **Roles (sc-121):** ya no existe `SUPERUSUARIO`; todo opera en la empresa del actor y las
   transferencias las aprueba el ADMIN de la empresa de destino (`docs/05-backend/roles-sc121.md`).
 

@@ -1,0 +1,668 @@
+import ExcelJS from 'exceljs';
+import { mapeoAutomatico, normalizarEncabezado } from './campos';
+import { armarPlanilla, leerCsv, leerPlanilla, leerXlsx } from './parser';
+import { interpretarRespuesta, MapeoLlmService } from './mapeo-llm.service';
+import {
+  ContextoValidacion,
+  erroresDeMapeo,
+  interpretarFecha,
+  OPCIONES_POR_DEFECTO,
+  validarFilas,
+} from './validacion';
+import {
+  interpretarMapeo,
+  interpretarOpciones,
+  puedeConfirmar,
+} from './importacion-inventario.service';
+
+// sc-120 · Importación masiva de inventario. Datos ficticios.
+
+describe('parser de planillas', () => {
+  it('lee CSV con ";" , comillas, saltos de línea internos y BOM', () => {
+    const csv =
+      '\uFEFFtipo;serie;obs\r\n"ONT; Modelo X";SN-0001;"línea 1\nlínea 2"\r\nRouter;SN-0002;"dice ""hola"""\r\n';
+    expect(leerCsv(Buffer.from(csv, 'utf8'))).toEqual([
+      ['tipo', 'serie', 'obs'],
+      ['ONT; Modelo X', 'SN-0001', 'línea 1\nlínea 2'],
+      ['Router', 'SN-0002', 'dice "hola"'],
+    ]);
+  });
+
+  it('lee CSV con coma y acepta Latin-1', () => {
+    const latin1 = Buffer.from('tipo,bodega\nCable,Bodega Señal\n', 'latin1');
+    expect(leerCsv(latin1)[1]).toEqual(['Cable', 'Bodega Señal']);
+  });
+
+  it('descarta filas vacías, nombra columnas sin encabezado y numera filas', () => {
+    const p = armarPlanilla([
+      [],
+      ['tipo', '', 'tipo'],
+      ['A', 'x', 'B'],
+      ['', '', ''],
+      ['C', 'y', 'D'],
+    ]);
+    expect(p.columnas).toEqual(['tipo', 'Columna 2', 'tipo (2)']);
+    expect(p.filas).toEqual([
+      ['A', 'x', 'B'],
+      ['C', 'y', 'D'],
+    ]);
+    expect(p.numerosFila).toEqual([3, 5]);
+  });
+
+  it('rechaza formatos no soportados y planillas sin filas', async () => {
+    await expect(leerPlanilla(Buffer.from('a'), 'x.xls')).rejects.toThrow(
+      /no soportado/,
+    );
+    await expect(
+      leerPlanilla(Buffer.from('tipo;serie\n'), 'x.csv'),
+    ).rejects.toThrow(/solo tiene encabezados/);
+  });
+
+  it('lee .xlsx conservando textos, enteros y fechas como AAAA-MM-DD', async () => {
+    const libro = new ExcelJS.Workbook();
+    const hoja = libro.addWorksheet('Datos');
+    hoja.addRow(['Serie', 'Cantidad', 'Fecha', 'Texto']);
+    hoja.addRow(['SN-0003', 25, new Date(Date.UTC(2026, 0, 31)), 'ONT']);
+    const buffer = Buffer.from(await libro.xlsx.writeBuffer());
+    expect(await leerXlsx(buffer)).toEqual([
+      ['Serie', 'Cantidad', 'Fecha', 'Texto'],
+      ['SN-0003', '25', '2026-01-31', 'ONT'],
+    ]);
+  });
+});
+
+describe('mapeo de columnas', () => {
+  it('normaliza encabezados', () => {
+    expect(normalizarEncabezado('  Nº de Serie ')).toBe('n_de_serie');
+    expect(normalizarEncabezado('Dirección MAC')).toBe('direccion_mac');
+  });
+
+  it('empareja automáticamente por alias, sin repetir columnas', () => {
+    const mapeo = mapeoAutomatico([
+      'Bodega',
+      'N° Serie',
+      'Tipo de equipo',
+      'MAC',
+      'Columna rara',
+    ]);
+    expect(mapeo).toEqual({
+      tipo_equipo: 'Tipo de equipo',
+      numero_serie: 'N° Serie',
+      bodega: 'Bodega',
+      mac_address: 'MAC',
+    });
+  });
+
+  it('valida el mapeo enviado por el usuario', () => {
+    const columnas = ['a', 'b', 'c'];
+    expect(
+      erroresDeMapeo(
+        { tipo_equipo: 'a', bodega: 'b', cantidad: 'c' },
+        columnas,
+      ),
+    ).toEqual([]);
+    const errores = erroresDeMapeo(
+      { tipo_equipo: 'a', bodega: 'a', numero_serie: 'zz' },
+      columnas,
+    );
+    expect(errores.join(' ')).toMatch(/asignada a dos campos/);
+    expect(errores.join(' ')).toMatch(/"zz" no existe/);
+    expect(erroresDeMapeo({ tipo_equipo: 'a' }, columnas).join(' ')).toMatch(
+      /Bodega/,
+    );
+  });
+
+  it('rechaza campos desconocidos y JSON inválido', () => {
+    expect(() => interpretarMapeo('{"precio":"a"}')).toThrow(/desconocido/);
+    expect(() => interpretarMapeo('{no json')).toThrow(/JSON/);
+    expect(() => interpretarOpciones({ formato_fecha: 'YYYY' })).toThrow();
+    expect(interpretarOpciones(undefined)).toEqual(OPCIONES_POR_DEFECTO);
+  });
+});
+
+describe('sugerencia con OpenRouter', () => {
+  const columnas = ['Equipo', 'S/N', 'Depósito'];
+
+  it('solo acepta columnas existentes y no repetidas; ignora campos desconocidos', () => {
+    const r = interpretarRespuesta(
+      '```json\n{"mapeo":{"tipo_equipo":"Equipo","numero_serie":"S/N","bodega":"S/N","modelo":"Inventada","precio":"Equipo"},"formato_fecha":"DD/MM/AAAA"}\n```',
+      columnas,
+    );
+    expect(r).toEqual({
+      mapeo: { tipo_equipo: 'Equipo', numero_serie: 'S/N' },
+      formato_fecha: 'DD/MM/AAAA',
+    });
+    expect(interpretarRespuesta('no sé', columnas)).toBeNull();
+  });
+
+  it('sin API key no llama al servicio y pide emparejar a mano', async () => {
+    const fetchFn = jest.fn();
+    const r = await new MapeoLlmService({}, fetchFn).sugerir(columnas, []);
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(r.sugerencia).toBeNull();
+    expect(r.aviso).toMatch(/manualmente/);
+  });
+
+  it('envía solo encabezados y pocas filas recortadas, con el modelo configurado', async () => {
+    const fetchFn = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          choices: [
+            { message: { content: '{"mapeo":{"tipo_equipo":"Equipo"}}' } },
+          ],
+        }),
+    });
+    const servicio = new MapeoLlmService(
+      {
+        OPENROUTER_API_KEY: 'clave-de-prueba',
+        OPENROUTER_MODEL: 'modelo/x:free',
+      },
+      fetchFn,
+    );
+    const filas = Array.from({ length: 10 }, (_, i) => [
+      `ONT-${i}`,
+      'X'.repeat(100),
+      'B1',
+    ]);
+    const r = await servicio.sugerir(columnas, filas);
+    expect(r.sugerencia?.mapeo).toEqual({ tipo_equipo: 'Equipo' });
+    const llamada = fetchFn.mock.calls[0] as [string, { body: string }];
+    const cuerpo = JSON.parse(llamada[1].body) as {
+      model: string;
+      messages: { content: string }[];
+    };
+    expect(cuerpo.model).toBe('modelo/x:free');
+    const enviado = JSON.parse(cuerpo.messages[1].content) as {
+      columnas: string[];
+      filas_muestra: Record<string, string>[];
+    };
+    expect(enviado.columnas).toEqual(columnas);
+    expect(enviado.filas_muestra).toHaveLength(3);
+    expect(enviado.filas_muestra[0]['S/N']).toHaveLength(40);
+  });
+
+  it('si el servicio falla devuelve aviso sin romper', async () => {
+    const fetchFn = jest.fn().mockRejectedValue(new Error('red caída'));
+    const r = await new MapeoLlmService(
+      { OPENROUTER_API_KEY: 'k' },
+      fetchFn,
+    ).sugerir(columnas, []);
+    expect(r.sugerencia).toBeNull();
+    expect(r.aviso).toMatch(/No se pudo contactar/);
+  });
+});
+
+describe('validación de filas', () => {
+  const ctx = (
+    extra: Partial<ContextoValidacion> = {},
+  ): ContextoValidacion => ({
+    idEmpresaActor: 1,
+    empresas: [
+      { id: 1, nombre: 'Finet' },
+      { id: 2, nombre: 'Cable Mágico' },
+    ],
+    tipos: [
+      {
+        id_tipo_equipo: 10,
+        id_empresa: 1,
+        nombre: 'ONT Prueba',
+        requiereSerialNumber: true,
+        activo: true,
+        garantiaDias: 30,
+        unidadMedida: null,
+      },
+      {
+        id_tipo_equipo: 11,
+        id_empresa: 1,
+        nombre: 'Conector Prueba',
+        requiereSerialNumber: false,
+        activo: true,
+        garantiaDias: 0,
+        unidadMedida: 'unidades',
+      },
+      {
+        id_tipo_equipo: 12,
+        id_empresa: 1,
+        nombre: 'Tipo Inactivo',
+        requiereSerialNumber: true,
+        activo: false,
+        garantiaDias: 0,
+        unidadMedida: null,
+      },
+      {
+        id_tipo_equipo: 20,
+        id_empresa: 2,
+        nombre: 'ONT Prueba',
+        requiereSerialNumber: true,
+        activo: true,
+        garantiaDias: 0,
+        unidadMedida: null,
+      },
+    ],
+    bodegas: [
+      { id_bodega: 1, id_empresa: 1, nombre: 'Bodega Norte', activa: true },
+      { id_bodega: 2, id_empresa: 1, nombre: 'Bodega Cerrada', activa: false },
+      { id_bodega: 4, id_empresa: 1, nombre: 'Bodega Este', activa: true },
+      { id_bodega: 3, id_empresa: 2, nombre: 'Bodega Sur', activa: true },
+    ],
+    unidadesExistentes: new Map([
+      [
+        'SN-EXISTE',
+        {
+          id_empresa: 1,
+          id_tipo_equipo: 10,
+          tipo_equipo: 'ONT Prueba',
+          id_bodega_actual: 1,
+          bodega: 'Bodega Norte',
+          estado: 'En bodega',
+          mac_address: 'AA:BB:CC:DD:EE:FF',
+          modelo: 'M1',
+          fecha_adquisicion: '2026-01-10',
+          proveedor: null,
+          observaciones: null,
+        },
+      ],
+      [
+        'SN-OTRA-EMPRESA',
+        {
+          id_empresa: 2,
+          id_tipo_equipo: 20,
+          tipo_equipo: 'ONT Prueba',
+          id_bodega_actual: 3,
+          bodega: 'Bodega Sur',
+          estado: 'Instalado en cliente',
+          mac_address: null,
+          modelo: null,
+          fecha_adquisicion: null,
+          proveedor: null,
+          observaciones: null,
+        },
+      ],
+    ]),
+    macsExistentes: new Set(['AA:BB:CC:DD:EE:FF']),
+    stockActual: new Map([['11:4', 30.5]]),
+    hoy: new Date(2026, 11, 5, 12),
+    ...extra,
+  });
+  const columnas = [
+    'tipo',
+    'serie',
+    'cant',
+    'bodega',
+    'mac',
+    'fecha',
+    'empresa',
+    'estado',
+    'modelo',
+  ];
+  const mapeo = {
+    tipo_equipo: 'tipo',
+    numero_serie: 'serie',
+    cantidad: 'cant',
+    bodega: 'bodega',
+    mac_address: 'mac',
+    fecha_adquisicion: 'fecha',
+    empresa: 'empresa',
+    estado: 'estado',
+    modelo: 'modelo',
+  };
+  const validar = (
+    filas: string[][],
+    c = ctx(),
+    opciones = OPCIONES_POR_DEFECTO,
+  ) =>
+    validarFilas(
+      columnas,
+      filas,
+      filas.map((_, i) => i + 2),
+      mapeo,
+      opciones,
+      c,
+    );
+
+  it('acepta unidades y consumibles válidos y calcula la garantía', () => {
+    const r = validar([
+      [
+        'ont prueba',
+        'SN-0001',
+        '',
+        'Bodega Norte',
+        'aa:bb:cc:00:00:01',
+        '01/11/2026',
+        '',
+        'En bodega',
+        'M1',
+      ],
+      ['Conector Prueba', '', '40', '1', '', '', 'Finet', '', ''],
+    ]);
+    expect(r.resumen).toMatchObject({
+      total: 2,
+      validas: 2,
+      con_error: 0,
+      unidades: 1,
+      consumibles: 1,
+      cantidad_consumibles: 40,
+    });
+    expect(r.filas[0].datos).toMatchObject({
+      clase: 'unidad',
+      id_tipo_equipo: 10,
+      id_bodega: 1,
+      numero_serie: 'SN-0001',
+      mac_address: 'AA:BB:CC:00:00:01',
+      fecha_adquisicion: '2026-11-01',
+      fecha_venc_garantia: '2026-12-01',
+      modelo: 'M1',
+    });
+    expect(r.filas[1].datos).toMatchObject({
+      clase: 'consumible',
+      cantidad: 40,
+      numero_serie: null,
+    });
+  });
+
+  it('marca series duplicadas en el archivo como error', () => {
+    const r = validar([
+      ['ONT Prueba', 'SN-0001', '', 'Bodega Norte', '', '', '', '', ''],
+      ['ONT Prueba', 'SN-0001', '', 'Bodega Norte', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0].errores).toEqual([]);
+    expect(r.filas[1].errores[0]).toMatch(/repetido en el archivo \(fila 2\)/);
+    expect(r.resumen.con_error).toBe(1);
+  });
+
+  it('reimportación: una serie ya registrada se omite (no es error ni se guarda)', () => {
+    const r = validar([
+      // Igual a lo registrado (incluida su propia MAC): se omite sin diferencias
+      [
+        'ONT Prueba',
+        'SN-EXISTE',
+        '',
+        'Bodega Norte',
+        'aa:bb:cc:dd:ee:ff',
+        '10/01/2026',
+        '',
+        '',
+        'M1',
+      ],
+      ['ONT Prueba', 'SN-0002', '', 'Bodega Norte', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0]).toMatchObject({
+      omitida: true,
+      datos: null,
+      errores: [],
+    });
+    expect(r.filas[0].advertencias).toEqual([
+      'Ya existe en el sistema (estado actual: En bodega); se omite.',
+    ]);
+    expect(r.resumen).toMatchObject({ con_error: 0, omitidas: 1, unidades: 1 });
+  });
+
+  it('reimportación: avisa diferencias con lo registrado sin modificar nada', () => {
+    const r = validar([
+      [
+        'ONT Prueba',
+        'SN-EXISTE',
+        '',
+        'Bodega No Existe',
+        '11:22:33:44:55:66',
+        '',
+        '',
+        '',
+        'M9',
+      ],
+    ]);
+    const f = r.filas[0];
+    expect(f.omitida).toBe(true);
+    expect(f.errores).toEqual([]);
+    const avisos = f.advertencias.join(' ');
+    expect(avisos).toMatch(
+      /Diferencia en bodega: planilla "Bodega No Existe", sistema "Bodega Norte"/,
+    );
+    expect(avisos).toMatch(/Diferencia en MAC/);
+    expect(avisos).toMatch(/Diferencia en modelo: planilla "M9", sistema "M1"/);
+    expect(avisos).toMatch(
+      /Sin efecto por omitirse: La bodega "Bodega No Existe" no existe/,
+    );
+    expect(r.resumen.unidades + r.resumen.consumibles).toBe(0);
+    // Sin filas nuevas no se puede confirmar
+    expect(puedeConfirmar(r)).toBe(false);
+  });
+
+  it('reimportación: serie existente repetida en el archivo sigue siendo error', () => {
+    const r = validar([
+      ['ONT Prueba', 'SN-EXISTE', '', 'Bodega Norte', '', '', '', '', ''],
+      ['ONT Prueba', 'SN-EXISTE', '', 'Bodega Norte', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0].omitida).toBe(true);
+    expect(r.filas[1].omitida).toBe(false);
+    expect(r.filas[1].errores[0]).toMatch(/repetido en el archivo \(fila 2\)/);
+  });
+
+  it('reimportación: no revela datos de una unidad de otra empresa', () => {
+    const r = validar([
+      ['ONT Prueba', 'SN-OTRA-EMPRESA', '', 'Bodega Norte', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0].omitida).toBe(true);
+    expect(r.filas[0].advertencias[0]).toBe(
+      'Ya existe en el sistema; se omite.',
+    );
+    expect(r.filas[0].advertencias.join(' ')).not.toMatch(
+      /Bodega Sur|Instalado/,
+    );
+  });
+
+  it('valida formato de serie y MAC; no corrige salvo opción explícita', () => {
+    const filas = [
+      [
+        'ONT Prueba',
+        'sn 01',
+        '',
+        'Bodega Norte',
+        'AABBCC000001',
+        '',
+        '',
+        '',
+        '',
+      ],
+    ];
+    const sin = validar(filas);
+    expect(sin.filas[0].errores.join(' ')).toMatch(
+      /Número de serie "sn 01" inválido/,
+    );
+    expect(sin.filas[0].errores.join(' ')).toMatch(
+      /MAC "AABBCC000001" inválida/,
+    );
+    const con = validar(
+      [
+        [
+          'ONT Prueba',
+          'sn-01',
+          '',
+          'Bodega Norte',
+          'AABBCC000001',
+          '',
+          '',
+          '',
+          '',
+        ],
+      ],
+      ctx(),
+      { ...OPCIONES_POR_DEFECTO, serie_mayusculas: true, mac_unificar: true },
+    );
+    expect(con.filas[0].errores).toEqual([]);
+    expect(con.filas[0].datos).toMatchObject({
+      numero_serie: 'SN-01',
+      mac_address: 'AA:BB:CC:00:00:01',
+    });
+  });
+
+  it('detecta MAC existente aunque use otro separador y MAC repetida en el archivo', () => {
+    const r = validar([
+      [
+        'ONT Prueba',
+        'SN-0005',
+        '',
+        'Bodega Norte',
+        'aa-bb-cc-dd-ee-ff',
+        '',
+        '',
+        '',
+        '',
+      ],
+      [
+        'ONT Prueba',
+        'SN-0006',
+        '',
+        'Bodega Norte',
+        '11:22:33:44:55:66',
+        '',
+        '',
+        '',
+        '',
+      ],
+      [
+        'ONT Prueba',
+        'SN-0007',
+        '',
+        'Bodega Norte',
+        '11-22-33-44-55-66',
+        '',
+        '',
+        '',
+        '',
+      ],
+    ]);
+    expect(r.filas[0].errores[0]).toMatch(/ya está registrada/);
+    expect(r.filas[1].errores).toEqual([]);
+    expect(r.filas[2].errores[0]).toMatch(/repetida en el archivo \(fila 3\)/);
+  });
+
+  it('valida tipo, bodega, estado, cantidad y campos de consumibles', () => {
+    const r = validar([
+      ['No Existe', 'SN-0010', '', 'Bodega Norte', '', '', '', '', ''],
+      ['Tipo Inactivo', 'SN-0011', '', 'Bodega Norte', '', '', '', '', ''],
+      ['ONT Prueba', 'SN-0012', '', 'Bodega Cerrada', '', '', '', '', ''],
+      [
+        'ONT Prueba',
+        'SN-0013',
+        '',
+        'Bodega Norte',
+        '',
+        '',
+        '',
+        'Instalado en cliente',
+        '',
+      ],
+      ['ONT Prueba', 'SN-0014', '3', 'Bodega Norte', '', '', '', '', ''],
+      ['Conector Prueba', 'SN-0015', '2.5', 'Bodega Norte', '', '', '', '', ''],
+      ['Conector Prueba', '', '', 'Bodega Este', '', '', '', '', ''],
+    ]);
+    const e = r.filas.map((f) => f.errores.join(' '));
+    expect(e[0]).toMatch(/no existe en el catálogo/);
+    expect(e[1]).toMatch(/inactivo/);
+    expect(e[2]).toMatch(/no está activa/);
+    expect(e[3]).toMatch(/no admitido/);
+    expect(e[4]).toMatch(/de a una unidad/);
+    expect(e[5]).toMatch(/no admite número de serie/);
+    expect(e[5]).toMatch(/Stock total "2.5" inválido/);
+    expect(e[6]).toMatch(/stock total es obligatorio/);
+  });
+
+  it('consumibles: la cantidad es el stock total; se suma solo la diferencia', () => {
+    // Bodega Este tiene 30,5 del conector (tipo 11); Bodega Norte, 0
+    const r = validar([
+      ['Conector Prueba', '', '50', 'Bodega Este', '', '', '', '', 'M2'],
+      ['Conector Prueba', '', '0', 'Bodega Norte', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0].errores).toEqual([]);
+    expect(r.filas[0].datos).toMatchObject({
+      cantidad: 19.5,
+      stock_total: 50,
+      stock_actual: 30.5,
+    });
+    expect(r.filas[0].advertencias[0]).toMatch(
+      /se suman 19.5 para llegar a 50/,
+    );
+    expect(r.filas[0].advertencias[1]).toMatch(/no se guardan: modelo/);
+    // Stock total 0 con stock 0: sin cambios
+    expect(r.filas[1]).toMatchObject({ omitida: true, datos: null });
+    expect(r.filas[1].advertencias[0]).toMatch(/Sin cambios/);
+    expect(r.resumen).toMatchObject({
+      consumibles: 1,
+      cantidad_consumibles: 19.5,
+      omitidas: 1,
+    });
+  });
+
+  it('consumibles: menos que el stock actual no resta nada y se omite con aviso', () => {
+    const r = validar([
+      ['Conector Prueba', '', '10', 'Bodega Este', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0]).toMatchObject({
+      omitida: true,
+      datos: null,
+      errores: [],
+    });
+    expect(r.filas[0].advertencias[0]).toMatch(
+      /indica 10 .* stock actual es 30.5; no se resta nada/,
+    );
+    expect(puedeConfirmar(r)).toBe(false);
+  });
+
+  it('consumibles: mismo consumible y bodega repetidos en el archivo es error', () => {
+    const r = validar([
+      ['Conector Prueba', '', '50', 'Bodega Este', '', '', '', '', ''],
+      ['conector prueba', '', '60', '4', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0].errores).toEqual([]);
+    expect(r.filas[1].errores[0]).toMatch(/repetido en el archivo \(fila 2\)/);
+  });
+
+  it('fechas: inválidas, futuras y formato explícito', () => {
+    expect(interpretarFecha('31/02/2026', null)).toBeNull();
+    expect(interpretarFecha('2026-02-28', null)).toBe('2026-02-28');
+    expect(interpretarFecha('03/04/2026', null)).toBe('2026-04-03');
+    expect(interpretarFecha('03/04/2026', 'MM/DD/AAAA')).toBe('2026-03-04');
+    expect(interpretarFecha('2026-02-28', 'DD/MM/AAAA')).toBeNull();
+    const r = validar([
+      [
+        'ONT Prueba',
+        'SN-0020',
+        '',
+        'Bodega Norte',
+        '',
+        '2026-12-06',
+        '',
+        '',
+        '',
+      ],
+    ]);
+    expect(r.filas[0].errores[0]).toMatch(/no puede ser futura/);
+  });
+
+  it('empresa: nadie importa en otra empresa (sc-121), sí en la propia', () => {
+    const fila = [
+      [
+        'ONT Prueba',
+        'SN-0030',
+        '',
+        'Bodega Sur',
+        '',
+        '',
+        'Cable Magico',
+        '',
+        '',
+      ],
+    ];
+    expect(validar(fila).filas[0].errores[0]).toMatch(/otra empresa/);
+    // el ADMIN de Cable Mágico sí importa la misma fila en su empresa
+    const propia = validar(fila, ctx({ idEmpresaActor: 2 }));
+    expect(propia.filas[0].errores).toEqual([]);
+    expect(propia.filas[0].datos).toMatchObject({
+      id_empresa: 2,
+      id_tipo_equipo: 20,
+      id_bodega: 3,
+    });
+  });
+});

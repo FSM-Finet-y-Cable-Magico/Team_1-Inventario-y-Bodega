@@ -25,6 +25,12 @@ Todas tipadas `<T>`. Nombre de endpoint backend en comentario:
 - `cambiarPassword(dto)` → `POST /auth/cambiar-password` (CU-10)
 - `restablecerPassword(id)` → `POST /auth/restablecer-password/:id` → `{ password_temporal }` (CU-10)
 
+### Importación masiva de inventario (sc-120)
+- `descargarPlantillaImportacion(formato)` → `GET /inventario/importacion/plantilla`
+- `analizarImportacion(archivo)` → `POST /inventario/importacion/analizar`
+- `validarImportacion(archivo, mapeo, opciones)` → `POST /inventario/importacion/validar`
+- `confirmarImportacion(archivo, mapeo, opciones)` → `POST /inventario/importacion/confirmar`
+  (ver `docs/05-backend/importacion-inventario.md`)
 ### Feature flags (sc-118)
 - `getFeatureFlags()` → `GET /feature-flags` → `{ id_empresa, flags }` (desenvuelve `data`).
   Store `src/lib/stores/feature-flags.ts` (`featureFlags`, `rutaDisponible`, `featureDeRuta`);
