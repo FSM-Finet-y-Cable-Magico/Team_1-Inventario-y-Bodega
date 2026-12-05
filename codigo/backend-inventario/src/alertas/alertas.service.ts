@@ -37,10 +37,7 @@ export class AlertasService {
 
   // CU-94 · Consultando alertas activas en el dashboard
   async listarAlertasActivas(actor: ActorJwt): Promise<AlertaActiva[]> {
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') === true;
-    const empresas = esSuperusuario
-      ? EMPRESAS
-      : EMPRESAS.filter((e) => e.id === actor.id_empresa);
+    const empresas = EMPRESAS.filter((e) => e.id === actor.id_empresa);
 
     // Fecha de evaluación: es la fecha de generación de las alertas de stock
     const ahora = new Date();

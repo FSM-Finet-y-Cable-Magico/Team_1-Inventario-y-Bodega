@@ -41,19 +41,18 @@ export class OrdenesIngresoController {
 
   // CU-52 · Registrando orden de ingreso desde proveedor
   @Post()
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   create(@Body() dto: CreateOrdenIngresoDto, @Req() req) {
     const actor = {
       id_usuario: req.user.id_usuario ?? req.user.sub,
       id_empresa: req.user.id_empresa,
-      esSuperusuario: (req.user.roles ?? []).includes('SUPERUSUARIO'),
     };
     return this.ordenesIngresoService.create(dto, actor);
   }
 
   // CU-53 · Consultando órdenes de ingreso
   @Get()
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   findAll(
     @Req() req,
     @Query('buscar') buscar?: string,
@@ -62,11 +61,9 @@ export class OrdenesIngresoController {
     @Query('proveedor') proveedor?: string,
     @Query('fecha_desde') fechaDesde?: string,
     @Query('fecha_hasta') fechaHasta?: string,
-    @Query('id_empresa') idEmpresa?: string,
   ) {
     const actor = {
       id_empresa: req.user.id_empresa,
-      esSuperusuario: (req.user.roles ?? []).includes('SUPERUSUARIO'),
     };
     // Los query params llegan como texto: el ValidationPipe global no transforma
     return this.ordenesIngresoService.findAll(actor, {
@@ -76,17 +73,15 @@ export class OrdenesIngresoController {
       proveedor,
       fecha_desde: aFechaOpcional(fechaDesde),
       fecha_hasta: aFechaOpcional(fechaHasta),
-      id_empresa: aIdOpcional(idEmpresa),
     });
   }
 
   // CU-53 · Consultando órdenes de ingreso
   @Get(':id')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   findOne(@Param('id') id: string, @Req() req) {
     const actor = {
       id_empresa: req.user.id_empresa,
-      esSuperusuario: (req.user.roles ?? []).includes('SUPERUSUARIO'),
     };
     return this.ordenesIngresoService.findOne(Number(id), actor);
   }
@@ -95,7 +90,7 @@ export class OrdenesIngresoController {
   // CU-55 · Ingresando números de serie en recepción de equipos
   // CU-56 · Registrando fecha de adquisición real en recepción
   @Post(':id/recepcion')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   registrarRecepcion(
     @Param('id') id: string,
     @Body() dto: RegistrarRecepcionDto,
@@ -104,7 +99,6 @@ export class OrdenesIngresoController {
     const actor = {
       id_usuario: req.user.id_usuario ?? req.user.sub,
       id_empresa: req.user.id_empresa,
-      esSuperusuario: (req.user.roles ?? []).includes('SUPERUSUARIO'),
     };
     return this.ordenesIngresoService.registrarRecepcion(
       Number(id),

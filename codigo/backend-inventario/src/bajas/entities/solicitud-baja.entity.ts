@@ -1,7 +1,7 @@
 import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
 
 // CU-78: solicitud de baja definitiva generada por un Técnico de terreno, que
-// queda pendiente hasta que un Administrador o Superusuario la resuelve.
+// queda pendiente hasta que un Administrador de su empresa la resuelve.
 @Entity('solicitud_baja')
 export class SolicitudBaja {
   @PrimaryGeneratedColumn({ name: 'id_solicitud' })

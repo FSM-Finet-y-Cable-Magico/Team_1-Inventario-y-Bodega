@@ -189,9 +189,7 @@ export class ReportesService {
     filtros: FiltrosInventarioTecnicos,
     actor: Actor,
   ): Promise<any[]> {
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') ?? false;
     if (
-      !esSuperusuario &&
       filtros.id_empresa !== undefined &&
       filtros.id_empresa !== actor.id_empresa
     ) {
@@ -200,8 +198,8 @@ export class ReportesService {
       );
     }
 
-    const idEmpresa = esSuperusuario ? filtros.id_empresa : actor.id_empresa;
-    if (!esSuperusuario && !idEmpresa) {
+    const idEmpresa = actor.id_empresa;
+    if (!idEmpresa) {
       throw new BadRequestException(
         'El usuario no tiene una empresa asignada.',
       );
@@ -387,9 +385,7 @@ export class ReportesService {
     actor: Actor,
   ): Promise<any[]> {
     this.validateDateRange(filtros.fecha_desde, filtros.fecha_hasta);
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') ?? false;
     if (
-      !esSuperusuario &&
       filtros.id_empresa !== undefined &&
       filtros.id_empresa !== actor.id_empresa
     ) {
@@ -398,8 +394,8 @@ export class ReportesService {
       );
     }
 
-    const idEmpresa = esSuperusuario ? filtros.id_empresa : actor.id_empresa;
-    if (!esSuperusuario && !idEmpresa) {
+    const idEmpresa = actor.id_empresa;
+    if (!idEmpresa) {
       throw new BadRequestException(
         'El usuario no tiene una empresa asignada.',
       );
@@ -544,10 +540,7 @@ export class ReportesService {
 
   // CU-85 · Generando reporte de stock actual
   async getStockReport(filtros: FiltrosStock, actor: Actor): Promise<any[]> {
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') ?? false;
-
     if (
-      !esSuperusuario &&
       filtros.id_empresa !== undefined &&
       filtros.id_empresa !== actor.id_empresa
     ) {
@@ -556,9 +549,9 @@ export class ReportesService {
       );
     }
 
-    const idEmpresa = esSuperusuario ? filtros.id_empresa : actor.id_empresa;
+    const idEmpresa = actor.id_empresa;
 
-    if (!esSuperusuario && !idEmpresa) {
+    if (!idEmpresa) {
       throw new BadRequestException(
         'El usuario no tiene una empresa asignada.',
       );
@@ -689,9 +682,7 @@ export class ReportesService {
     actor: Actor,
   ): Promise<any[]> {
     this.validateDateRange(filtros.fecha_desde, filtros.fecha_hasta);
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') ?? false;
     if (
-      !esSuperusuario &&
       filtros.id_empresa !== undefined &&
       filtros.id_empresa !== actor.id_empresa
     ) {
@@ -699,8 +690,8 @@ export class ReportesService {
         'No tiene permisos para consultar esta empresa.',
       );
     }
-    const idEmpresa = esSuperusuario ? filtros.id_empresa : actor.id_empresa;
-    if (!esSuperusuario && !idEmpresa)
+    const idEmpresa = actor.id_empresa;
+    if (!idEmpresa)
       throw new BadRequestException(
         'El usuario no tiene una empresa asignada.',
       );
@@ -785,9 +776,7 @@ export class ReportesService {
     filtros: FiltrosGarantias,
     actor: Actor,
   ): Promise<any[]> {
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') ?? false;
     if (
-      !esSuperusuario &&
       filtros.id_empresa !== undefined &&
       filtros.id_empresa !== actor.id_empresa
     ) {
@@ -796,8 +785,8 @@ export class ReportesService {
       );
     }
 
-    const idEmpresa = esSuperusuario ? filtros.id_empresa : actor.id_empresa;
-    if (!esSuperusuario && !idEmpresa) {
+    const idEmpresa = actor.id_empresa;
+    if (!idEmpresa) {
       throw new BadRequestException(
         'El usuario no tiene una empresa asignada.',
       );
@@ -987,9 +976,7 @@ export class ReportesService {
     filtros: FiltrosEquiposInstalados,
     actor: Actor,
   ): Promise<ReporteEquipoInstaladoFila[]> {
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') ?? false;
     if (
-      !esSuperusuario &&
       filtros.id_empresa !== undefined &&
       filtros.id_empresa !== actor.id_empresa
     ) {
@@ -998,8 +985,8 @@ export class ReportesService {
       );
     }
 
-    const idEmpresa = esSuperusuario ? filtros.id_empresa : actor.id_empresa;
-    if (!esSuperusuario && !idEmpresa) {
+    const idEmpresa = actor.id_empresa;
+    if (!idEmpresa) {
       throw new BadRequestException(
         'El usuario no tiene una empresa asignada.',
       );
@@ -1305,9 +1292,7 @@ export class ReportesService {
     filtros: FiltrosProductividadTecnicos,
     actor: Actor,
   ): Promise<ReporteProductividadTecnicoFila[]> {
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') ?? false;
     if (
-      !esSuperusuario &&
       filtros.id_empresa !== undefined &&
       filtros.id_empresa !== actor.id_empresa
     ) {
@@ -1316,8 +1301,8 @@ export class ReportesService {
       );
     }
 
-    const idEmpresa = esSuperusuario ? filtros.id_empresa : actor.id_empresa;
-    if (!esSuperusuario && !idEmpresa) {
+    const idEmpresa = actor.id_empresa;
+    if (!idEmpresa) {
       throw new BadRequestException(
         'El usuario no tiene una empresa asignada.',
       );
@@ -2038,8 +2023,7 @@ export class ReportesService {
         auditEntity = 'reporte_productividad_tecnicos';
 
         const roles = actor.roles ?? [];
-        const puedeVerProductividad =
-          roles.includes('SUPERUSUARIO') || roles.includes('ADMIN');
+        const puedeVerProductividad = roles.includes('ADMIN');
         if (!puedeVerProductividad) {
           throw new ForbiddenException(
             'No tiene permisos para acceder al reporte de productividad de técnicos.',

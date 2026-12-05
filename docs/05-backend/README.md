@@ -15,8 +15,12 @@
   `inventario` (catálogo + unidades), `transferencias`, `bajas`, `donaciones`, `prestamos`, `health`,
   `alertas` (alertas activas del dashboard, `docs/05-backend/alertas.md`),
   `notificaciones` (campana persistida, `docs/05-backend/notificaciones.md`, CU-96),
+  `feature-flags` (módulos activables por empresa, `docs/05-backend/feature-flags.md`, sc-118),
+  `trabajadores` (trabajadores de la empresa y asignación de equipos/consumibles,
+  `docs/05-backend/trabajadores.md`, sc-119),
   `importacion-inventario` (carga masiva desde Excel/CSV, `docs/05-backend/importacion-inventario.md`, sc-120).
-  `feature-flags` (módulos activables por empresa, `docs/05-backend/feature-flags.md`, sc-118).
+- **Roles (sc-121):** ya no existe `SUPERUSUARIO`; todo opera en la empresa del actor y las
+  transferencias las aprueba el ADMIN de la empresa de destino (`docs/05-backend/roles-sc121.md`).
 
 ## 2. Seguridad transversal (obligatorio en todo endpoint)
 
@@ -25,7 +29,7 @@ Cualquier endpoint que acceda a datos protegidos usa:
 
 ```ts
 @UseGuards(AuthGuard('jwt'), RolesGuard)
-@Roles('ADMIN', 'SUPERUSUARIO')
+@Roles('ADMIN')
 ```
 
 - `AuthGuard('jwt')` → valida el token y expone `req.user = { id_usuario, nombre_usuario, id_empresa, roles }`.
@@ -39,8 +43,8 @@ Cualquier endpoint que acceda a datos protegidos usa:
 | Módulo | Patrón |
 |--------|--------|
 | `inventario` (`catalogo`, `unidades`) | Guard dedicado `CompanyIsolationGuard` (exige `id_empresa` no nulo, inyecta `req.companyContextId`; audita y lanza `ForbiddenException` si la cuenta no tiene empresa). |
-| `usuarios`, `bodegas`, `transferencias`, `companies`, `ordenes-ingreso` | Aislamiento **manual en el service** con flag `esSuperusuario`: los no-superusuario solo ven/editan su empresa. En `bodegas` hay `verificarPertenencia` que devuelve **404 genérico** ("Bodega no encontrada") para no revelar existencia. En `ordenes-ingreso` el no-superusuario no puede elegir empresa: se le fuerza la suya. |
-| `usuarios`, `bodegas`, `transferencias`, `bajas`, `donaciones`, `prestamos`, `companies`, `alertas`, `notificaciones` | Aislamiento **manual en el service** con flag `esSuperusuario`: los no-superusuario solo ven/editan su empresa. En `bodegas` hay `verificarPertenencia` que devuelve **404 genérico** ("Bodega no encontrada") para no revelar existencia. En `notificaciones`, `marcarLeida` usa el mismo 404 genérico si la notificación es de otra empresa. |
+| `usuarios`, `bodegas`, `transferencias`, `companies`, `ordenes-ingreso` | Aislamiento **manual en el service** con la empresa del actor: cada usuario solo ve/edita su empresa (sc-121: ya no hay `SUPERUSUARIO`). En `bodegas` hay `verificarPertenencia` que devuelve **404 genérico** ("Bodega no encontrada") para no revelar existencia. En `ordenes-ingreso` no se puede elegir empresa: se fuerza la del actor. |
+| `usuarios`, `bodegas`, `transferencias`, `bajas`, `donaciones`, `prestamos`, `companies`, `alertas`, `notificaciones` | Aislamiento **manual en el service** con la empresa del actor: cada usuario solo ve/edita su empresa (sc-121). En `bodegas` hay `verificarPertenencia` que devuelve **404 genérico** ("Bodega no encontrada") para no revelar existencia. En `notificaciones`, `marcarLeida` usa el mismo 404 genérico si la notificación es de otra empresa. |
 | `transferencias` | Manual: un Admin solo ve transferencias donde su empresa es origen o destino (`NotFoundException('Transferencia no encontrada')` si no). |
 
 **No agregues `CompanyIsolationGuard` a un módulo que no lo usa sin justificación**, y

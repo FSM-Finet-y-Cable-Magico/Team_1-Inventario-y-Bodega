@@ -77,14 +77,14 @@ restricciones. No modificar este archivo.
 - **Backend:** todos los endpoints protegidos usan `@UseGuards(AuthGuard('jwt'), RolesGuard)`
   + `@Roles(...)`. Auditoría vía `AuditoriaService.create(...)` en toda mutación.
   Aislamiento por empresa: `CompanyIsolationGuard` solo en `inventario`; el resto lo maneja
-  manualmente el service con `esSuperusuario`. Prefijo global `/api`.
+  manualmente el service con la empresa del actor (sc-121: ya no hay `SUPERUSUARIO`). Prefijo global `/api`.
 - **TypeORM `synchronize: false`:** nuevas columnas/tablas se declaran en
   `codigo/backend-inventario/scripts/migrar.ts` (sentencias `IF NOT EXISTS`) + `database/init.sql`.
 - **Inventario:** el catálogo bifurca según `requiereSerialNumber` (`true` → `unidad_equipo`,
   `false` → `stock_consumible`). Máquina de estados de unidades con 6 estados literales
   (con tildes) que deben coincidir exacto front/back.
 - **Transferencias:** el estado vive en `movimiento_inventario.tipo_movimiento`
-  (`TRANSFERENCIA_PENDIENTE/APROBADA/RECHAZADA`); solo `SUPERUSUARIO` aprueba/rechaza.
+  (`TRANSFERENCIA_PENDIENTE/APROBADA/RECHAZADA`); aprueba/rechaza el `ADMIN` de la empresa de **destino**, nunca quien la solicitó (sc-121).
 - **Empresas:** constante `EMPRESAS` en `codigo/backend-inventario/src/companies/companies.service.ts`
   (NO es una tabla gestionada).
 - **Frontend:** sin SSR/loaders; toda página carga con `onMount` vía `frontend/src/lib/api/`

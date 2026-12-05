@@ -14,7 +14,7 @@
 // Metadata que deja @Feature(...) en el endpoint
 export const FEATURE_KEY = 'feature';
 
-export const FEATURES = ['usuarios', 'jornada'] as const;
+export const FEATURES = ['usuarios', 'jornada', 'trabajadores'] as const;
 
 export type FeatureName = (typeof FEATURES)[number];
 
@@ -24,21 +24,26 @@ export type FeatureFlags = Record<FeatureName, boolean>;
 export const NOMBRE_FEATURE: Record<FeatureName, string> = {
   usuarios: 'Gestión de usuarios',
   jornada: 'Mi jornada (técnico de terreno)',
+  // sc-119: trabajadores de la empresa y asignación de equipos/consumibles
+  trabajadores: 'Trabajadores de la empresa',
 };
 
 // Valores de cada empresa. Hoy ambas tienen la misma configuración, pero cada
 // una puede tener la suya.
+// sc-119: 'trabajadores' parte apagado; al activarlo aparece el estado de unidad
+// 'Asignado a trabajador' (avisar antes a Terreno y CRM).
 export const FLAGS_POR_EMPRESA: Record<number, FeatureFlags> = {
   // Finet
-  1: { usuarios: false, jornada: false },
+  1: { usuarios: false, jornada: false, trabajadores: false },
   // Cable Mágico
-  2: { usuarios: false, jornada: false },
+  2: { usuarios: false, jornada: false, trabajadores: false },
 };
 
 // Empresa sin entrada en FLAGS_POR_EMPRESA (p. ej. una empresa nueva aún no configurada)
 export const FLAGS_POR_DEFECTO: FeatureFlags = {
   usuarios: false,
   jornada: false,
+  trabajadores: false,
 };
 
 export function nombreVariableEntorno(

@@ -55,6 +55,9 @@ services:
       FEATURE_USUARIOS_EMPRESA_2: ${FEATURE_USUARIOS_EMPRESA_2:-}
       FEATURE_JORNADA_EMPRESA_1: ${FEATURE_JORNADA_EMPRESA_1:-}
       FEATURE_JORNADA_EMPRESA_2: ${FEATURE_JORNADA_EMPRESA_2:-}
+      # sc-119: trabajadores de la empresa (avisar a Terreno y CRM antes de activar)
+      FEATURE_TRABAJADORES_EMPRESA_1: ${FEATURE_TRABAJADORES_EMPRESA_1:-}
+      FEATURE_TRABAJADORES_EMPRESA_2: ${FEATURE_TRABAJADORES_EMPRESA_2:-}
     depends_on:
       db:
         condition: service_healthy

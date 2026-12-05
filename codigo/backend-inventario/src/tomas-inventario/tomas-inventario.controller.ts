@@ -31,14 +31,14 @@ export class TomasInventarioController {
 
   // CU-97 · Registrando toma de inventario físico y ajuste de diferencias
   @Post()
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   abrir(@Body() dto: AbrirTomaDto, @CurrentUser() actor: ActorToma) {
     return this.service.abrir(dto.id_bodega, actor);
   }
 
   // CU-97 · Registrando toma de inventario físico y ajuste de diferencias
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   listar(
     @CurrentUser() actor: ActorToma,
     @Query('id_bodega') idBodega?: string,
@@ -48,7 +48,7 @@ export class TomasInventarioController {
 
   // CU-97 · Registrando toma de inventario físico y ajuste de diferencias
   @Get(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   obtener(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() actor: ActorToma,
@@ -58,7 +58,7 @@ export class TomasInventarioController {
 
   // CU-97 · Registrando toma de inventario físico y ajuste de diferencias
   @Patch(':id/conteo')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   registrarConteo(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: RegistrarConteoDto,
@@ -69,7 +69,7 @@ export class TomasInventarioController {
 
   // CU-97 · Registrando toma de inventario físico y ajuste de diferencias
   @Post(':id/confirmar')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   confirmar(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ConfirmarTomaDto,
@@ -80,7 +80,7 @@ export class TomasInventarioController {
 
   // CU-97 · Registrando toma de inventario físico y ajuste de diferencias
   @Post(':id/cancelar')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   cancelar(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() actor: ActorToma,
@@ -90,7 +90,7 @@ export class TomasInventarioController {
 
   // CU-99 · Generando acta de toma de inventario en PDF
   @Get(':id/acta')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   async acta(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() actor: ActorToma,

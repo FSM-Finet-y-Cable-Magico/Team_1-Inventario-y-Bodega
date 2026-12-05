@@ -10,7 +10,7 @@ service (patrón de `prestamos`/`companies`).
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| GET | `/api/alertas` | `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO` | CU-94: alertas activas del dashboard. |
+| GET | `/api/alertas` | `ADMIN_BODEGA`, `ADMIN` | CU-94: alertas activas del dashboard. |
 
 - `TECNICO_TERRENO` no es actor del CU: `RolesGuard` responde 403 y audita `ACCESO_DENEGADO`
   (el frontend no llama al endpoint para ese rol).
@@ -56,8 +56,8 @@ vigente): son alertas distintas.
 
 ## 4. Aislamiento por empresa
 
-- **Superusuario:** ve las alertas de ambas empresas (columna Empresa).
-- **Administrador / Administrador de bodega:** solo las de su `id_empresa`. Los servicios
+- **Administrador / Administrador de bodega:** solo las de su `id_empresa` (sc-121: ya no hay
+  Superusuario que vea ambas). Los servicios
   reutilizados (`listarEnRevision`, `PrestamosService.listar`) ya aplican esa misma regla; para el
   stock se recorre solo la empresa del actor.
 
@@ -80,7 +80,7 @@ Con el seed (`npm run seed:qa`) no hay alertas (E1). Para probar cada tipo:
 | C | `admin_cable`: préstamo de `QA-ONT-C-0001` y luego `UPDATE prestamo_externo SET fecha_retorno_estimada = current_date - 3 WHERE correlativo = 'PE-00001';` |
 | D | `admin_cable`: pasar `QA-ONT-C-0003` a `En revisión` y luego `UPDATE historial_estado_equipo SET fecha_hora = now() - interval '40 days' WHERE id_unidad = <id> AND estado_nuevo = 'En revisión';` |
 
-Aislamiento: `admin_finet` ve solo A y B, `admin_cable` solo C y D y `superusuario` las cuatro.
+Aislamiento: `admin_finet` ve solo A y B, `admin_cable` solo C y D (antes de sc-121 `superusuario` veía las cuatro; hoy entra como ADMIN de Finet y ve A y B).
 
 ## 7. CU cubiertos
 

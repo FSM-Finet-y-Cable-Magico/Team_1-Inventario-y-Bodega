@@ -47,7 +47,7 @@ export class AuthController {
   @Feature('usuarios')
   @Post('restablecer-password/:id')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   restablecerPassword(@Param('id') id: string, @Req() req) {
     return this.authService.restablecerPassword(+id, req.user.id_usuario);
   }

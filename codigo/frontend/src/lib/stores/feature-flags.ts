@@ -10,7 +10,9 @@ export const featureFlags = writable<FeatureFlags | null>(null);
 // El backend bloquea además los endpoints del módulo con @Feature(...).
 const RUTAS_CON_FEATURE: { prefijo: string; feature: FeatureName }[] = [
 	{ prefijo: '/usuarios', feature: 'usuarios' },
-	{ prefijo: '/jornada', feature: 'jornada' }
+	{ prefijo: '/jornada', feature: 'jornada' },
+	// sc-119
+	{ prefijo: '/trabajadores', feature: 'trabajadores' }
 ];
 
 export function featureDeRuta(pathname: string): FeatureName | null {
@@ -33,7 +35,7 @@ export async function cargarFeatureFlags(): Promise<void> {
 		featureFlags.set(flags);
 	} catch {
 		// Sin respuesta del backend se asume apagado (mismo valor por defecto que el backend)
-		featureFlags.set({ usuarios: false, jornada: false });
+		featureFlags.set({ usuarios: false, jornada: false, trabajadores: false });
 	}
 }
 

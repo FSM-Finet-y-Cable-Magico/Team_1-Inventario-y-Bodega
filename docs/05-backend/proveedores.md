@@ -31,11 +31,11 @@ Restricción UNIQUE en `(id_proveedor, id_tipo_equipo)`.
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| `POST` | `/api/proveedores` | ADMIN, SUPERUSUARIO | CU-49: crear proveedor |
-| `PATCH` | `/api/proveedores/:id` | ADMIN, SUPERUSUARIO | CU-50: editar proveedor |
-| `GET` | `/api/proveedores` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-51: listado (filtros: `buscar`, `activa`) |
-| `PATCH` | `/api/proveedores/:id/desactivar` | ADMIN, SUPERUSUARIO | CU-98: desactivar proveedor |
-| `PATCH` | `/api/proveedores/:id/reactivar` | ADMIN, SUPERUSUARIO | CU-98: reactivar proveedor |
+| `POST` | `/api/proveedores` | ADMIN | CU-49: crear proveedor |
+| `PATCH` | `/api/proveedores/:id` | ADMIN | CU-50: editar proveedor |
+| `GET` | `/api/proveedores` | ADMIN_BODEGA, ADMIN | CU-51: listado (filtros: `buscar`, `activa`) |
+| `PATCH` | `/api/proveedores/:id/desactivar` | ADMIN | CU-98: desactivar proveedor |
+| `PATCH` | `/api/proveedores/:id/reactivar` | ADMIN | CU-98: reactivar proveedor |
 
 ### CU-98 — Desactivando proveedor (RF-72, Incremento 4)
 

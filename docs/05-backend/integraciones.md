@@ -11,7 +11,7 @@
 |--------|------|------|----------|
 | GET | `/api/integraciones/unidades/:numeroSerie?id_empresa=N` | `X-API-KEY` | G3 valida la serie **antes** de que el técnico cierre la OT; G8 la usa para validar equipo/estado/empresa (sc-158 amplió la respuesta) |
 | POST | `/api/integraciones/ordenes/:idOt/cierre` | `X-API-KEY` | Webhook receptor del cierre de OT de G3 (push). Base del procesamiento del CU-64 y del CU-69 |
-| GET | `/api/cierres-reparacion?numero_serie=&id_ot=` | JWT + roles | CU-69: cierres de reparación para la UI (aislados por empresa salvo Superusuario) |
+| GET | `/api/cierres-reparacion?numero_serie=&id_ot=` | JWT + roles | CU-69: cierres de reparación para la UI (aislados por empresa del actor) |
 | GET | `/api/tipos-trabajo?tipo_ot=` | JWT + roles | CU-70: catálogo codificado T-01..T-10 con los campos que precompletan el cierre |
 | GET·PATCH | `/api/cierres-trabajo/borradores/:idOt` | JWT + roles | CU-70: cierre que el técnico deja preparado para una OT (uno por OT y empresa) |
 | GET | `/api/integraciones/tipos-equipo?id_empresa=N&categoria=&buscar=&activo=` | `X-API-KEY` | Catálogo S2S para los planes comerciales de G8 (G1-7 · sc-158) |

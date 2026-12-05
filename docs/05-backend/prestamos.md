@@ -9,7 +9,7 @@ service (patrón de `transferencias`/`bajas`).
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| POST | `/api/prestamos` | `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO` | CU-81: registra el préstamo (transacción completa). |
+| POST | `/api/prestamos` | `ADMIN_BODEGA`, `ADMIN` | CU-81: registra el préstamo (transacción completa). |
 | GET | `/api/prestamos` | idem | CU-83: tabla con filtros `?estado=` y `?id_empresa=`, días restantes y resumen de ítems. |
 | GET | `/api/prestamos/:id` | idem | Detalle con los ítems prestados y sus retornos previos. |
 | POST | `/api/prestamos/:id/retorno` | idem | CU-82: retorno total o parcial. |
@@ -127,8 +127,8 @@ Las validaciones de trazabilidad por ítem son **CU-84** (ver §9).
   lo muestra como `Vencido hace N días` en rojo.
 - `items_resumen` acompaña cada fila con el tipo, la descripción y la cantidad de cada ítem.
 - Filtros: `estado` (por defecto la página pide `Activo`) e `id_empresa`. **El filtro por empresa
-  solo lo aplica el Superusuario**: a los demás se les fija su propia empresa, así que pasar
-  `id_empresa` de otra empresa no cambia nada.
+  se ignora** (sc-121): siempre se fija la empresa del actor, así que pasar `id_empresa` de otra
+  empresa no cambia nada.
 - Es una consulta: **no audita**.
 - **CU-94:** `PrestamosModule` exporta `PrestamosService`; el módulo `alertas` llama a `listar`
   con `estado: 'ACTIVO'` y toma como "Préstamo vencido" las filas con `dias_restantes < 0`.

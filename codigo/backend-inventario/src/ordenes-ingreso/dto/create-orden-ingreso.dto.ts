@@ -54,8 +54,7 @@ export class CreateOrdenIngresoDto {
   @IsNotEmpty({ message: 'La fecha del documento es obligatoria' })
   fecha_documento: string;
 
-  // La empresa destinataria la asigna el backend según el actor;
-  // solo un Superusuario puede indicarla (mismo patrón que CU-41 en bodegas).
+  // Se ignora: la empresa destinataria la asigna el backend según el actor (sc-121).
   @IsInt({ message: 'La empresa destinataria es obligatoria' })
   @IsOptional()
   id_empresa_destino?: number;

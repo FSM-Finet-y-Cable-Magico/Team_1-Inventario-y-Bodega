@@ -47,7 +47,7 @@
 	const telPattern = '^\\d{8,15}$';
 
 	// CU-51: ADMIN_BODEGA puede ver el listado pero no crear ni editar
-	const puedeCrearEditar = $derived($userRoles.some((r) => ['SUPERUSUARIO', 'ADMIN'].includes(r)));
+	const puedeCrearEditar = $derived($userRoles.some((r) => ['ADMIN'].includes(r)));
 
 	async function load() {
 		loading = true;
@@ -266,7 +266,7 @@
 										{p.activa ? 'Activo' : 'Inactivo'}
 									</Badge>
 								</td>
-								<!-- CU-50/CU-51: columna acciones visible solo para ADMIN/SUPERUSUARIO -->
+								<!-- CU-50/CU-51: columna acciones visible solo para ADMIN -->
 								{#if puedeCrearEditar}
 									<td class="px-4 py-3">
 										<button

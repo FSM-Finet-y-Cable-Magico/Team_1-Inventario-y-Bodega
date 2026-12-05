@@ -15,7 +15,7 @@ export class AlertasController {
 
   // CU-94 · Consultando alertas activas en el dashboard
   @Get()
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   listarAlertasActivas(@CurrentUser() actor: ActorJwt) {
     return this.alertasService.listarAlertasActivas(actor);
   }

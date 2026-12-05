@@ -29,14 +29,14 @@ export class CierresTrabajoController {
 
   // CU-70 · Seleccionando tipo de trabajo codificado para cierre
   @Get('tipos-trabajo')
-  @Roles('TECNICO_TERRENO', 'ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('TECNICO_TERRENO', 'ADMIN', 'ADMIN_BODEGA')
   listarTiposTrabajo(@Query('tipo_ot') tipoOt: string) {
     return this.cierresTrabajoService.listarTiposTrabajo(tipoOt);
   }
 
   // CU-70 · Seleccionando tipo de trabajo codificado para cierre
   @Get('cierres-trabajo/borradores/:idOt')
-  @Roles('TECNICO_TERRENO', 'ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('TECNICO_TERRENO', 'ADMIN', 'ADMIN_BODEGA')
   // sc-118: el borrador de cierre solo lo usa la pantalla /jornada
   @Feature('jornada')
   obtenerBorrador(@Param('idOt') idOt: string, @CurrentUser() actor: Actor) {
@@ -48,7 +48,7 @@ export class CierresTrabajoController {
 
   // CU-70 · Seleccionando tipo de trabajo codificado para cierre
   @Patch('cierres-trabajo/borradores/:idOt')
-  @Roles('TECNICO_TERRENO', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('TECNICO_TERRENO', 'ADMIN')
   // sc-118: el borrador de cierre solo lo usa la pantalla /jornada
   @Feature('jornada')
   guardarBorrador(

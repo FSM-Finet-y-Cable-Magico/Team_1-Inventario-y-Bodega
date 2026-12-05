@@ -476,3 +476,33 @@ CREATE TABLE IF NOT EXISTS toma_inventario_detalle (
     resultado         VARCHAR(20)
 );
 CREATE INDEX IF NOT EXISTS idx_toma_detalle_toma ON toma_inventario_detalle (id_toma);
+
+-- sc-119: trabajadores de la empresa (tabla propia de Inventario; mismos datos
+-- que el alta de cliente CU-65) y su saldo de consumibles
+CREATE TABLE IF NOT EXISTS trabajador_empresa (
+    id_trabajador        SERIAL PRIMARY KEY,
+    id_empresa           INTEGER NOT NULL REFERENCES empresa(id_empresa),
+    rut                  VARCHAR(12) NOT NULL,
+    nombre_completo      VARCHAR(80) NOT NULL,
+    direccion            VARCHAR(100) NOT NULL,
+    comuna               VARCHAR(60),
+    telefono             VARCHAR(16) NOT NULL,
+    email                VARCHAR(120),
+    tipo                 VARCHAR(30) NOT NULL DEFAULT 'Trabajador de la empresa',
+    activo               BOOLEAN NOT NULL DEFAULT true,
+    id_usuario_registro  INTEGER REFERENCES usuario(id_usuario),
+    fecha_creacion       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    fecha_actualizacion  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_trabajador_empresa_rut UNIQUE (id_empresa, rut)
+);
+CREATE TABLE IF NOT EXISTS inventario_trabajador (
+    id_inventario        SERIAL PRIMARY KEY,
+    id_trabajador        INTEGER NOT NULL REFERENCES trabajador_empresa(id_trabajador),
+    id_tipo_equipo       INTEGER NOT NULL REFERENCES tipo_equipo(id_tipo_equipo),
+    cantidad             NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (cantidad >= 0),
+    fecha_actualizacion  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_inventario_trabajador_tipo UNIQUE (id_trabajador, id_tipo_equipo)
+);
+-- sc-119: trabajador que tiene la unidad (estado 'Asignado a trabajador')
+ALTER TABLE unidad_equipo ADD COLUMN IF NOT EXISTS id_trabajador_asignado INTEGER
+    REFERENCES trabajador_empresa(id_trabajador);

@@ -24,7 +24,7 @@ export class AuditoriaController {
 
   // CU-09 · Consultando el log de auditoría
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   findAll(@Query() filtros: FiltrarAuditoriaDto) {
     return this.auditoriaService.findAll(filtros);
   }

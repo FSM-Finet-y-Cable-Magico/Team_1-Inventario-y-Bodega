@@ -167,7 +167,7 @@ export function registrarDevolucion(
 	return api.post<any>(`/unidades/${id}/devolucion`, data);
 }
 
-// CU-78: registrar baja definitiva (ADMIN/SUPERUSUARIO/ADMIN_BODEGA la aplican
+// CU-78: registrar baja definitiva (ADMIN/ADMIN_BODEGA la aplican
 // directo; el técnico de terreno genera una solicitud pendiente de aprobación)
 export function registrarBaja(data: { id_unidad: number; motivo: string; descripcion_otro?: string; forzar_aviso_garantia?: boolean }) {
 	return api.post<any>('/bajas', data);
@@ -228,7 +228,7 @@ export function descargarPdfDonacion(id: number) {
 export function getPrestamos(params?: { estado?: string; id_empresa?: string }) {
 	const qs = new URLSearchParams();
 	if (params?.estado) qs.set('estado', params.estado);
-	// CU-83: filtro por empresa (solo lo aplica el backend para SUPERUSUARIO)
+	// CU-83: filtro por empresa (sc-121: el backend siempre usa la empresa del actor)
 	if (params?.id_empresa) qs.set('id_empresa', params.id_empresa);
 	const query = qs.toString();
 	return api.get<import('$lib/types').PrestamoExterno[]>(`/prestamos${query ? '?' + query : ''}`);
@@ -440,10 +440,6 @@ export function approveTransfer(id: number) {
 export function rejectTransfer(id: number, data: { observaciones: string }) {
 	// el backend espera el motivo en el campo 'observaciones'
 	return api.patch<any>(`/transferencias/${id}/rechazar`, data);
-}
-
-export function getDashboard() {
-	return api.get<any>('/empresas/dashboard');
 }
 
 export function getMyDashboard() {
@@ -737,4 +733,57 @@ export async function getFeatureFlags(): Promise<import('$lib/types').FeatureFla
 		'/feature-flags'
 	);
 	return respuesta.data;
+}
+
+// sc-119: trabajadores de la empresa (módulo con flag 'trabajadores').
+// Asignación de equipos (estado 'Asignado a trabajador') y de consumibles por cantidad.
+export async function getTrabajadores(params: { buscar?: string; incluir_inactivos?: boolean } = {}) {
+	const qs = new URLSearchParams();
+	if (params.buscar) qs.set('buscar', params.buscar);
+	if (params.incluir_inactivos) qs.set('incluir_inactivos', 'true');
+	const q = qs.toString();
+	return api.get<import('$lib/types').Trabajador[]>(`/trabajadores${q ? `?${q}` : ''}`);
+}
+
+export async function getTrabajador(id: number) {
+	return api.get<import('$lib/types').TrabajadorDetalle>(`/trabajadores/${id}`);
+}
+
+export async function crearTrabajador(data: import('$lib/types').TrabajadorPayload) {
+	return api.post<{ success: boolean; data: import('$lib/types').Trabajador; message: string }>('/trabajadores', data);
+}
+
+export async function editarTrabajador(id: number, data: Partial<import('$lib/types').TrabajadorPayload>) {
+	return api.patch<{ success: boolean; data: import('$lib/types').Trabajador; message: string }>(`/trabajadores/${id}`, data);
+}
+
+export async function asignarEquiposTrabajador(id: number, data: { ids_unidades: number[]; observacion?: string }) {
+	return api.post<{ success: boolean; asignados: string[]; message: string }>(`/trabajadores/${id}/equipos`, data);
+}
+
+export async function devolverEquipoTrabajador(
+	idUnidad: number,
+	data: { id_bodega_destino: number; ubicacion_fisica?: string; observacion?: string }
+) {
+	return api.post<{ success: boolean; message: string }>(`/trabajadores/equipos/${idUnidad}/devolver`, data);
+}
+
+export async function asignarConsumibleTrabajador(
+	id: number,
+	data: { id_bodega: number; id_tipo_equipo: number; cantidad: number; observacion?: string }
+) {
+	return api.post<{ success: boolean; saldo_trabajador: number; stock_bodega: number; message: string }>(
+		`/trabajadores/${id}/consumibles`,
+		data
+	);
+}
+
+export async function devolverConsumibleTrabajador(
+	id: number,
+	data: { id_bodega: number; id_tipo_equipo: number; cantidad: number; observacion?: string }
+) {
+	return api.post<{ success: boolean; saldo_trabajador: number; stock_bodega: number; message: string }>(
+		`/trabajadores/${id}/consumibles/devolver`,
+		data
+	);
 }

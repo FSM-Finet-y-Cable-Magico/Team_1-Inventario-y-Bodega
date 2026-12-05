@@ -21,14 +21,14 @@ Ambos usan `@UseGuards(AuthGuard('jwt'), CompanyIsolationGuard, RolesGuard)`.
 
 | Método | Ruta | Roles | CU |
 |--------|------|-------|----|
-| POST | `/api/catalogo` | `ADMIN`, `SUPERUSUARIO` | CU-24 crear tipo |
+| POST | `/api/catalogo` | `ADMIN` | CU-24 crear tipo |
 | GET | `/api/catalogo` | 4 roles | CU-25 listar (filtros `categoria`, `activo`, `buscar`) |
 | GET | `/api/catalogo/:id/ficha-tecnica` | 4 roles | info de ficha (si `tieneFicha`) |
 | GET | `/api/catalogo/:id/ficha-tecnica/archivo` | 4 roles | CU-30 descargar PDF |
-| PATCH | `/api/catalogo/:id` | `ADMIN`, `SUPERUSUARIO` | CU-26 editar tipo |
-| DELETE | `/api/catalogo/:id` | `ADMIN`, `SUPERUSUARIO` | CU-27 desactivar (lógica) |
-| DELETE | `/api/catalogo/:id/fisico` | `ADMIN`, `SUPERUSUARIO` | CU-27 eliminar físico |
-| POST | `/api/catalogo/:id/ficha-tecnica` | `ADMIN`, `SUPERUSUARIO` | CU-29 subir/reemplazar PDF |
+| PATCH | `/api/catalogo/:id` | `ADMIN` | CU-26 editar tipo |
+| DELETE | `/api/catalogo/:id` | `ADMIN` | CU-27 desactivar (lógica) |
+| DELETE | `/api/catalogo/:id/fisico` | `ADMIN` | CU-27 eliminar físico |
+| POST | `/api/catalogo/:id/ficha-tecnica` | `ADMIN` | CU-29 subir/reemplazar PDF |
 
 ### 2. Lógica (`catalog.service.ts`)
 
@@ -80,16 +80,16 @@ Ambos usan `@UseGuards(AuthGuard('jwt'), CompanyIsolationGuard, RolesGuard)`.
 | Método | Ruta | Roles | CU |
 |--------|------|-------|----|
 | GET | `/api/unidades` | 4 roles | listar (filtros `estado`, `buscar`) |
-| POST | `/api/unidades` | `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA` | CU-28/CU-32 registrar unidad |
+| POST | `/api/unidades` | `ADMIN`, `ADMIN_BODEGA` | CU-28/CU-32 registrar unidad |
 | POST | `/api/unidades/consumibles` | idem | CU-28/CU-31 ingresar consumible |
 | PATCH | `/api/unidades/consumibles/:id_stock` | idem | CU-28/CU-31 editar consumible |
 | GET | `/api/unidades/:id/ficha` | 4 roles | CU-33 ver ficha detalle |
 | GET | `/api/unidades/:serialNumber/historial` | 4 roles | CU-36/CU-37 ver historial |
 | PATCH | `/api/unidades/:id/cambiar-estado` | 4 roles | CU-35/36/40/47 cambio de estado (CU-95: `forzar_aviso_garantia`) |
-| PATCH | `/api/unidades/:id` | `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA` | CU-34 editar datos |
+| PATCH | `/api/unidades/:id` | `ADMIN`, `ADMIN_BODEGA` | CU-34 editar datos |
 | GET | `/api/unidades/devolucion/:numeroSerie` | 4 roles | CU-71 buscar equipo por NS para la devolución |
 | POST | `/api/unidades/:id/devolucion` | 4 roles | CU-71 registrar devolución de equipo desde cliente |
-| POST | `/api/unidades/:id/resultado-revision` | `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO` | CU-72 registrar resultado de revisión |
+| POST | `/api/unidades/:id/resultado-revision` | `ADMIN_BODEGA`, `ADMIN` | CU-72 registrar resultado de revisión |
 
 
 ### 2. Lógica (`units.service.ts`)
@@ -150,7 +150,7 @@ Constante: `MAC_REGEX = /^([0-9A-Fa-f]{2}[:\\-]){5}[0-9A-Fa-f]{2}$/`.
     `America/Santiago`; `motivo` = `'Cambio de estado ordinario'` o
     `'Ingreso a taller técnico. Diagnóstico: ...'`. Si falla → `BadRequestException('Error al
     registrar el cambio en el historial...')`. Flag QA `simularErrorHistorial`.
-- **`listarEnRevision` (CU-77):** unidades `'En revisión'` (Superusuario: ambas empresas) con fecha
+- **`listarEnRevision` (CU-77):** unidades `'En revisión'` (de la empresa del actor) con fecha
   de ingreso a revisión (último cambio a ese estado en el historial) y `dias_en_revision`.
   **CU-94** agregó `fecha_venc_garantia` a cada fila: el módulo `alertas` la usa para las alertas
   "Garantía con defecto" y "Revisión prolongada" (`UnitsService` ya se exporta).
@@ -257,6 +257,8 @@ CU-48 (ubicación externa en la ficha — sc-139): `GET /api/unidades/:id/ficha`
   responde.
 - `En préstamo externo` → `tipo: PRESTAMO_EXTERNO` con receptor, RUT, `PE-XXXXX` (`correlativo`)
   y motivo (`detalle`) del `prestamo_externo` ACTIVO de la unidad.
+- `Asignado a trabajador` (sc-119) → `tipo: TRABAJADOR` con nombre, RUT, teléfono, correo,
+  dirección y comuna del `trabajador_empresa` (`unidad_equipo.id_trabajador_asignado`).
 - `En bodega` / `Dado de baja` → `null`.
 - Excepción 1: `campos_faltantes` lista las claves sin registrar y la ficha las marca
   ("Campos sin registrar: ..."). Solo lectura, sin auditoría. Variables G3 por entorno (sin

@@ -39,7 +39,7 @@ export class CreateUsuarioDto {
       'La contraseña debe tener entre 8 y 64 caracteres, e incluir al menos una letra mayúscula, una letra minúscula y un número.',
   })
   password: string;
-  // Solo considerado si el actor es SUPERUSUARIO; los demás heredan su propia empresa
+  // Debe ser la empresa del actor u omitirse: el usuario nuevo hereda la del actor (sc-121)
   @IsOptional()
   @IsInt()
   id_empresa?: number;

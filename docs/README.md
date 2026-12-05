@@ -120,7 +120,7 @@ Team_1-Inventario-y-Bodega/
   la transición; el frontend replica la misma máquina para la UI.
 - **Los estados de transferencia viven en `movimiento_inventario.tipo_movimiento`**
   (`TRANSFERENCIA_PENDIENTE / _APROBADA / _RECHAZADA`), no en la cabecera `transferencia_equipo`.
-- **Solo un `SUPERUSUARIO` puede aprobar/rechazar transferencias.**
+- **Aprueba/rechaza transferencias el `ADMIN` de la empresa de destino** (no quien la solicitó). Ya no existe el rol `SUPERUSUARIO` (sc-121, `docs/05-backend/roles-sc121.md`).
 - **Aislamiento por empresa:** cada usuario ve solo su empresa. Cada módulo lo implementa a su
   manera (ver `05-backend/README.md` → "Aislamiento de empresa"). Respeta el patrón de cada módulo.
 
