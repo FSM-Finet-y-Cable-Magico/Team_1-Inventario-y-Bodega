@@ -677,3 +677,12 @@ export function cancelarTomaInventario(id: number): Promise<TomaInventario> {
 export function descargarActaToma(id: number) {
 	return api.download(`/tomas-inventario/${id}/acta`, `acta-toma-${id}.pdf`);
 }
+
+// sc-118: módulos activos para la empresa del usuario logueado.
+// Respuesta común { success, data, message }.
+export async function getFeatureFlags(): Promise<import('$lib/types').FeatureFlagsEmpresa> {
+	const respuesta = await api.get<{ success: boolean; data: import('$lib/types').FeatureFlagsEmpresa; message: string }>(
+		'/feature-flags'
+	);
+	return respuesta.data;
+}

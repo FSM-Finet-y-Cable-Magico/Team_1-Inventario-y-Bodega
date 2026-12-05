@@ -25,6 +25,11 @@ Todas tipadas `<T>`. Nombre de endpoint backend en comentario:
 - `cambiarPassword(dto)` → `POST /auth/cambiar-password` (CU-10)
 - `restablecerPassword(id)` → `POST /auth/restablecer-password/:id` → `{ password_temporal }` (CU-10)
 
+### Feature flags (sc-118)
+- `getFeatureFlags()` → `GET /feature-flags` → `{ id_empresa, flags }` (desenvuelve `data`).
+  Store `src/lib/stores/feature-flags.ts` (`featureFlags`, `rutaDisponible`, `featureDeRuta`);
+  ver `docs/05-backend/feature-flags.md`.
+
 ### Usuarios
 - `getUsers({activo?, buscar?, rol?})` → `GET /usuario` (CU-05)
 - `getUser(id)` → `GET /usuario/:id`

@@ -7,6 +7,13 @@
 	import Header from '$lib/components/Header.svelte';
 	import { logout as apiLogout } from '$lib/api/index';
 	import { Clock } from '@lucide/svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import {
+		featureFlags,
+		featureDeRuta,
+		cargarFeatureFlags,
+		limpiarFeatureFlags
+	} from '$lib/stores/feature-flags';
 
 	let { children } = $props();
 
@@ -86,6 +93,18 @@
 			goto('/login');
 		}
 	});
+
+	// sc-118: feature flags de la empresa del usuario; se recargan al cambiar la sesión
+	$effect(() => {
+		if ($authStore.token) {
+			cargarFeatureFlags();
+		} else {
+			limpiarFeatureFlags();
+		}
+	});
+
+	// sc-118: módulo de la ruta actual (null = ruta sin flag)
+	const featureRuta = $derived(featureDeRuta($page.url.pathname));
 </script>
 
 {#if isLoginPage}
@@ -96,7 +115,20 @@
 		<div class="flex-1 min-w-0 flex flex-col overflow-hidden">
 			<Header />
 			<main class="flex-1 overflow-y-auto p-3 sm:p-6">
-				{@render children()}
+				{#if featureRuta && $featureFlags === null}
+					<div class="bg-white rounded-lg border border-border p-8 text-center text-sm text-muted">Cargando...</div>
+				{:else if featureRuta && !$featureFlags?.[featureRuta]}
+					<!-- sc-118: módulo desactivado para la empresa del usuario -->
+					<div class="bg-white rounded-lg border border-border">
+						<EmptyState
+							message="Este módulo no está disponible para su empresa."
+							action={() => goto('/dashboard')}
+							actionlabel="Ir al inicio"
+						/>
+					</div>
+				{:else}
+					{@render children()}
+				{/if}
 			</main>
 		</div>
 	</div>

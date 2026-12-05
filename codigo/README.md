@@ -105,6 +105,19 @@ Copiar `.env.example` como `.env` en esta carpeta y editar los valores:
 cp .env.example .env
 ```
 
+### Activar o desactivar módulos por empresa (feature flags)
+
+Los valores por empresa están en `backend-inventario/src/feature-flags/feature-flags.config.ts`
+(hoy `usuarios` y `jornada` desactivados en Finet y Cable Mágico). Para cambiar uno sin tocar el
+código, agregar al `.env` (ver `.env.example`) y reiniciar con `docker compose up -d`:
+
+```bash
+FEATURE_USUARIOS_EMPRESA_1=true    # panel de usuarios para Finet
+FEATURE_JORNADA_EMPRESA_2=true     # Mi jornada para Cable Mágico
+```
+
+Detalle en `docs/05-backend/feature-flags.md`.
+
 ### Cambiar el puerto de acceso
 
 Si el puerto 80 está ocupado, editar `docker-compose.yml` y cambiar:

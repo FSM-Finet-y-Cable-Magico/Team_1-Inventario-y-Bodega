@@ -903,3 +903,11 @@ export interface TomaInventario extends TomaInventarioResumen {
 	};
 	ajustes_aplicados?: number;
 }
+
+// sc-118: feature flags por empresa (GET /api/feature-flags)
+export type FeatureName = 'usuarios' | 'jornada';
+export type FeatureFlags = Record<FeatureName, boolean>;
+export interface FeatureFlagsEmpresa {
+	id_empresa: number | null;
+	flags: FeatureFlags;
+}

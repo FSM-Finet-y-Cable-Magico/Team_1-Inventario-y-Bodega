@@ -45,6 +45,11 @@ services:
       EXPORT_PDF_TIMEOUT_MS: ${EXPORT_PDF_TIMEOUT_MS:-}
       G3_INTEGRACION_URL: ${G3_INTEGRACION_URL:-}
       G3_INTEGRACION_API_KEY: ${G3_INTEGRACION_API_KEY:-}
+      # sc-118: feature flags por empresa (vacío = valor de feature-flags.config.ts)
+      FEATURE_USUARIOS_EMPRESA_1: ${FEATURE_USUARIOS_EMPRESA_1:-}
+      FEATURE_USUARIOS_EMPRESA_2: ${FEATURE_USUARIOS_EMPRESA_2:-}
+      FEATURE_JORNADA_EMPRESA_1: ${FEATURE_JORNADA_EMPRESA_1:-}
+      FEATURE_JORNADA_EMPRESA_2: ${FEATURE_JORNADA_EMPRESA_2:-}
     depends_on:
       db:
         condition: service_healthy
