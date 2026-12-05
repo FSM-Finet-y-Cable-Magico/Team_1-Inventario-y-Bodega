@@ -42,8 +42,7 @@ FEATURE_<FLAG>_EMPRESA_<ID>=true|false
 
 Valores aceptados: `true`/`1` o `false`/`0`. Vacía o con otro valor → se ignora y rige el archivo.
 El backend lee los flags en cada petición, pero las variables de entorno solo cambian al
-reiniciar el contenedor/servicio. En Docker se pasan por `codigo/.env` (ver `.env.example`);
-en Railway/VPS se definen como variables del servicio backend.
+reiniciar el contenedor. Se definen en `codigo/.env` (ver `.env.example`; en la VPS, `vps.env.example`).
 
 **Sumar un flag nuevo:** agregarlo a `FEATURES` y `NOMBRE_FEATURE`, darle valor en
 `FLAGS_POR_EMPRESA` y `FLAGS_POR_DEFECTO`, marcar los endpoints con `@Feature('<flag>')`, y en el
