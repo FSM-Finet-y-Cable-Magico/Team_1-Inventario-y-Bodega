@@ -41,7 +41,7 @@ export class ImportacionInventarioController {
   constructor(private readonly servicio: ImportacionInventarioService) {}
 
   @Get('plantilla')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   plantilla(@Query('formato') formato: string, @Res() res: Response) {
     const { contenido, nombre, tipo } = this.servicio.plantilla(formato);
     res.setHeader('Content-Type', tipo);
@@ -50,14 +50,14 @@ export class ImportacionInventarioController {
   }
 
   @Post('analizar')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   @UseInterceptors(subida)
   analizar(@UploadedFile() archivo: ArchivoSubido) {
     return this.servicio.analizar(archivo);
   }
 
   @Post('validar')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   @UseInterceptors(subida)
   validar(
     @UploadedFile() archivo: ArchivoSubido,
@@ -68,7 +68,7 @@ export class ImportacionInventarioController {
   }
 
   @Post('confirmar')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   @UseInterceptors(subida)
   confirmar(
     @UploadedFile() archivo: ArchivoSubido,

@@ -458,10 +458,8 @@ export class ImportacionInventarioService {
     opciones: OpcionesNormalizacion,
     actor: ActorImportacion,
   ): Promise<ContextoValidacion> {
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') ?? false;
-    const empresas = esSuperusuario
-      ? EMPRESAS.map((e) => e.id)
-      : [actor.id_empresa];
+    // sc-121: solo se importa en la empresa del usuario
+    const empresas = [actor.id_empresa];
 
     const tipos = await this.dataSource
       .getRepository(TipoEquipo)
@@ -537,7 +535,6 @@ export class ImportacionInventarioService {
 
     return {
       idEmpresaActor: actor.id_empresa,
-      esSuperusuario,
       empresas: EMPRESAS,
       tipos: tipos.map((t) => ({
         id_tipo_equipo: t.id_tipo_equipo,

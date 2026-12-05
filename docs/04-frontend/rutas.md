@@ -93,7 +93,7 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
 ### `/unidades/importar` (sc-120)
 - Importación masiva desde Excel/CSV: plantilla descargable, emparejamiento de columnas
   (automático, sugerido por IA o manual), vista previa con errores por fila y confirmación
-  todo-o-nada. Roles: SUPERUSUARIO, ADMIN, ADMIN_BODEGA. Ver `docs/05-backend/importacion-inventario.md`.
+  todo-o-nada. Roles: ADMIN, ADMIN_BODEGA. Ver `docs/05-backend/importacion-inventario.md`.
 
 ### `/unidades/[id]`
 - **CUs:** CU-33 (ficha), CU-34 (editar datos), CU-35 (cambio de estado), CU-36 (historial + observaciones),

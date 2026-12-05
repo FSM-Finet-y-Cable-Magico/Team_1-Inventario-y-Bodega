@@ -198,7 +198,6 @@ describe('validación de filas', () => {
     extra: Partial<ContextoValidacion> = {},
   ): ContextoValidacion => ({
     idEmpresaActor: 1,
-    esSuperusuario: false,
     empresas: [
       { id: 1, nombre: 'Finet' },
       { id: 2, nombre: 'Cable Mágico' },
@@ -642,7 +641,7 @@ describe('validación de filas', () => {
     expect(r.filas[0].errores[0]).toMatch(/no puede ser futura/);
   });
 
-  it('empresa: un admin no puede importar a otra; el superusuario sí', () => {
+  it('empresa: nadie importa en otra empresa (sc-121), sí en la propia', () => {
     const fila = [
       [
         'ONT Prueba',
@@ -657,9 +656,10 @@ describe('validación de filas', () => {
       ],
     ];
     expect(validar(fila).filas[0].errores[0]).toMatch(/otra empresa/);
-    const su = validar(fila, ctx({ esSuperusuario: true }));
-    expect(su.filas[0].errores).toEqual([]);
-    expect(su.filas[0].datos).toMatchObject({
+    // el ADMIN de Cable Mágico sí importa la misma fila en su empresa
+    const propia = validar(fila, ctx({ idEmpresaActor: 2 }));
+    expect(propia.filas[0].errores).toEqual([]);
+    expect(propia.filas[0].datos).toMatchObject({
       id_empresa: 2,
       id_tipo_equipo: 20,
       id_bodega: 3,

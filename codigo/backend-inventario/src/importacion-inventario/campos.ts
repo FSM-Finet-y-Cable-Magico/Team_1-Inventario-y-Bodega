@@ -111,7 +111,7 @@ export const DEFINICION_CAMPOS: DefinicionCampo[] = [
     campo: 'empresa',
     etiqueta: 'Empresa',
     descripcion:
-      'Opcional: Finet o Cable Mágico (o su id). Vacío = la empresa del usuario. Solo el Superusuario puede importar en otra empresa.',
+      'Opcional: Finet o Cable Mágico (o su id). Vacío = la empresa del usuario. No se puede importar en otra empresa.',
     obligatorio: false,
     alias: ['empresa', 'id_empresa', 'compania', 'company'],
     ejemplo: 'Finet',

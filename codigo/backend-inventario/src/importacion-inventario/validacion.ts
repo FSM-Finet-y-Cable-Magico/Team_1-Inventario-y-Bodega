@@ -13,7 +13,7 @@ import type { FormatoFecha } from './mapeo-llm.service';
 //    única en el sistema y dentro del archivo
 //  - MAC: XX:XX:XX:XX:XX:XX (":" o "-"), única en el sistema y en el archivo
 //  - tipo de equipo del catálogo de la empresa, activo y con requiereSerialNumber definido
-//  - bodega activa de la empresa; empresa propia (salvo SUPERUSUARIO)
+//  - bodega activa de la empresa; empresa propia (sc-121: no se importa en otra)
 //  - consumibles: cantidad entera > 0 y sin serie/MAC
 //  - fecha de adquisición válida y no futura; garantía = fecha + días del tipo
 //  - estado: solo 'En bodega' (estado inicial de todo ingreso)
@@ -57,7 +57,6 @@ export interface BodegaContexto {
 
 export interface ContextoValidacion {
   idEmpresaActor: number;
-  esSuperusuario: boolean;
   empresas: { id: number; nombre: string }[];
   tipos: TipoContexto[];
   bodegas: BodegaContexto[];
@@ -265,10 +264,8 @@ export function validarFilas(
       );
       if (!empresa) {
         errores.push(`La empresa "${v('empresa')}" no existe.`);
-      } else if (!ctx.esSuperusuario && empresa.id !== ctx.idEmpresaActor) {
-        errores.push(
-          'No puede importar inventario de otra empresa; solo el Superusuario puede hacerlo.',
-        );
+      } else if (empresa.id !== ctx.idEmpresaActor) {
+        errores.push('No puede importar inventario de otra empresa.');
       } else {
         idEmpresa = empresa.id;
       }
@@ -525,8 +522,7 @@ export function validarFilas(
     // Reimportación: la serie ya existe → no se guarda ni se modifica nada.
     // Lo que no calza con lo registrado se informa como aviso.
     if (existente && filaRepetida === undefined) {
-      const visible =
-        ctx.esSuperusuario || existente.id_empresa === ctx.idEmpresaActor;
+      const visible = existente.id_empresa === ctx.idEmpresaActor;
       const avisos = [
         visible
           ? `Ya existe en el sistema (estado actual: ${existente.estado}); se omite.`

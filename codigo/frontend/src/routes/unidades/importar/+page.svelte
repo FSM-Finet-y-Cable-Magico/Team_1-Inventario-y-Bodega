@@ -21,7 +21,7 @@
 
 	// sc-120: importación masiva de inventario desde planilla (Excel/CSV).
 	// Pasos: 1) subir archivo  2) revisar emparejamiento de columnas  3) vista previa  4) confirmar.
-	const puedeImportar = $derived($userRoles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const puedeImportar = $derived($userRoles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 
 	let archivo = $state<File | null>(null);
 	let analisis = $state<AnalisisImportacion | null>(null);

@@ -16,7 +16,7 @@ Límites: 5 MB y 2.000 filas por archivo. Formato `.xls` (Excel 97) no se soport
 ## 1. Flujo y endpoints
 
 Todos bajo `@UseGuards(AuthGuard('jwt'), CompanyIsolationGuard, RolesGuard)` con
-`@Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')`, los mismos roles del registro manual de
+`@Roles('ADMIN', 'ADMIN_BODEGA')`, los mismos roles del registro manual de
 unidades y consumibles (CU-31/CU-32). El archivo va en el campo multipart `archivo` (en memoria,
 no se guarda en disco).
 
@@ -40,7 +40,7 @@ Respuestas con el formato común `{ success, data, message }`.
 | `numero_serie` | Equipos con serie | `^[A-Z0-9-]{4,30}$` (CU-28); no puede repetirse **dentro del archivo** (error). Si ya existe en el sistema la fila se **omite** (ver §2.1). Vacía en consumibles. |
 | `cantidad` (encabezado `stock_total`) | Consumibles | **Stock total** en la bodega: entero ≥ 0. Se suma solo la diferencia con el stock actual (§2.1). El mismo consumible + bodega no puede repetirse en el archivo (error). En equipos con serie: vacía o 1. |
 | `bodega` | Sí | Nombre o id de una bodega **activa** de la empresa. |
-| `empresa` | No | Finet / Cable Mágico / 1 / 2. Vacía = la del usuario. Solo `SUPERUSUARIO` puede importar en otra. |
+| `empresa` | No | Finet / Cable Mágico / 1 / 2. Vacía = la del usuario. Otra empresa es error (sc-121: no hay SUPERUSUARIO). |
 | `mac_address` | No | `XX:XX:XX:XX:XX:XX` (`:` o `-`); única en el sistema (también si allá está con otro separador) y en el archivo. Solo equipos con serie. |
 | `modelo`, `proveedor` | No | Máx. 80 caracteres. Solo equipos con serie. |
 | `observaciones` | No | Máx. 300 caracteres (error si se pasa; no se recorta). Solo equipos con serie. |
@@ -60,7 +60,7 @@ Para que al volver a subir una planilla actualizada **solo se agreguen los equip
 - Si los datos de la planilla no calzan con lo registrado (tipo, bodega, empresa, MAC, fecha,
   modelo, proveedor, observaciones, estado) se muestra cada **diferencia** como aviso. Los
   problemas de formato de una fila omitida también se muestran como aviso (no bloquean).
-- Si la unidad existente es de **otra empresa** (y el usuario no es Superusuario) solo se indica
+- Si la unidad existente es de **otra empresa** solo se indica
   "Ya existe en el sistema; se omite", sin mostrar sus datos.
 - Una serie repetida **dentro del mismo archivo** sigue siendo error.
 - **Consumibles:** la planilla indica el **stock total**. Se suma solo `stock_total − stock actual`:
@@ -120,5 +120,5 @@ y la confirmación → 409), se hace rollback y no queda nada guardado.
 Latin-1) y XLSX (fechas, números), mapeo automático, validación del mapeo, respuesta del modelo
 (columnas inexistentes/repetidas), qué se envía al modelo, fallos del servicio, y todas las
 reglas por fila (serie/MAC duplicadas, formatos, tipo, bodega, estado, cantidad, fechas,
-empresa y superusuario), reimportación (series existentes omitidas con diferencias) y stock
+empresa propia y ajena), reimportación (series existentes omitidas con diferencias) y stock
 total de consumibles (suma de diferencia, sin cambios, menor al actual, repetidos).
