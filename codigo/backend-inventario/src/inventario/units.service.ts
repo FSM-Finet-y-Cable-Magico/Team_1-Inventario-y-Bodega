@@ -19,6 +19,8 @@ import { HistorialEstado } from './entities/historial-estado.entity';
 import { EditarDatosUnidadDto } from './dto/editar-datos-unidad.dto';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { PrestamoExterno } from './entities/prestamo-externo.entity';
+import { TrabajadorEmpresa } from '../trabajadores/entities/trabajador-empresa.entity';
+import { ESTADO_ASIGNADO_TRABAJADOR } from '../trabajadores/trabajadores.constants';
 import { AsignacionEquipoServicio } from '../integraciones/entities/asignacion-equipo-servicio.entity';
 import { ProveedoresService } from '../proveedores/proveedores.service';
 import { IntegracionCierre } from '../integraciones/entities/cierre-integracion.entity';
@@ -40,8 +42,16 @@ const ESTADOS_VISUALES_DEVOLUCION = [
 ];
 
 export const TRANSICIONES_PERMITIDAS: Record<string, string[]> = {
-  'En bodega': ['Asignado a técnico', 'En préstamo externo', 'Dado de baja'],
+  'En bodega': [
+    'Asignado a técnico',
+    'En préstamo externo',
+    'Dado de baja',
+    // sc-119: solo por la asignación a trabajador (exige indicar el trabajador)
+    ESTADO_ASIGNADO_TRABAJADOR,
+  ],
   'Asignado a técnico': ['Instalado en cliente', 'En bodega', 'En revisión'],
+  // sc-119: por analogía con 'Asignado a técnico' (sin instalación en cliente)
+  [ESTADO_ASIGNADO_TRABAJADOR]: ['En bodega', 'En revisión'],
   'Instalado en cliente': ['En revisión'],
   'En revisión': ['En bodega', 'En préstamo externo', 'Dado de baja'],
   // CU-76: ratificado por el jefe de grupo (2026-09-07) — el retorno de
@@ -583,6 +593,14 @@ export class UnitsService {
       );
     }
 
+    // sc-119: la asignación a trabajador necesita el trabajador, así que va por
+    // su propio flujo (POST /trabajadores/:id/equipos)
+    if (nuevoEstado === ESTADO_ASIGNADO_TRABAJADOR) {
+      throw new BadRequestException(
+        'Para asignar el equipo a un trabajador de la empresa use la opción "Asignar a trabajador".',
+      );
+    }
+
     if (nuevoEstado === 'En revisión') {
       // CU-40 E1: diagnóstico técnico obligatorio al ingresar a revisión
       if (!diagnosticoPayload || diagnosticoPayload.trim() === '') {
@@ -651,6 +669,11 @@ export class UnitsService {
     // CU-47: al ingresar/reingresar a bodega se registra la ubicación física indicada
     if (nuevoEstado === 'En bodega') {
       unidad.ubicacionFisica = ubicacionFisica;
+    }
+
+    // sc-119: al salir de 'Asignado a trabajador' se libera el trabajador
+    if (estadoOrigen === ESTADO_ASIGNADO_TRABAJADOR) {
+      unidad.idTrabajadorAsignado = null;
     }
 
     if (estadoOrigen === 'En bodega' && nuevoEstado !== 'En bodega') {
@@ -1841,7 +1864,7 @@ export class UnitsService {
 
   // CU-48 · Consultando ubicación externa de equipo fuera de bodega
   async resolverUbicacionExterna(unidad: UnidadEquipo): Promise<{
-    tipo: 'TECNICO' | 'CLIENTE' | 'PRESTAMO_EXTERNO';
+    tipo: 'TECNICO' | 'CLIENTE' | 'PRESTAMO_EXTERNO' | 'TRABAJADOR';
     datos: Record<string, any>;
     campos_faltantes: string[];
   } | null> {
@@ -1859,6 +1882,34 @@ export class UnitsService {
       };
       return {
         tipo: 'TECNICO',
+        datos,
+        campos_faltantes: [
+          ...(datos.nombre_completo ? [] : ['nombre_completo']),
+          ...(datos.rut ? [] : ['rut']),
+        ],
+      };
+    }
+
+    // sc-119: equipo en poder de un trabajador de la empresa
+    if (unidad.estado === ESTADO_ASIGNADO_TRABAJADOR) {
+      const trabajador = unidad.idTrabajadorAsignado
+        ? await this.dataSource.getRepository(TrabajadorEmpresa).findOne({
+            where: { id_trabajador: unidad.idTrabajadorAsignado },
+          })
+        : null;
+      const datos = {
+        id_trabajador:
+          trabajador?.id_trabajador ?? unidad.idTrabajadorAsignado ?? null,
+        nombre_completo: trabajador?.nombreCompleto ?? null,
+        rut: trabajador?.rut ?? null,
+        telefono: trabajador?.telefono ?? null,
+        email: trabajador?.email ?? null,
+        direccion: trabajador?.direccion ?? null,
+        comuna: trabajador?.comuna ?? null,
+        tipo: trabajador?.tipo ?? null,
+      };
+      return {
+        tipo: 'TRABAJADOR',
         datos,
         campos_faltantes: [
           ...(datos.nombre_completo ? [] : ['nombre_completo']),

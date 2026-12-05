@@ -11,6 +11,7 @@ Todas en `codigo/frontend/src/routes/`. Sin loaders SSR; carga client-side con `
 | Catálogo | `/catalogo` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
 | Unidades | `/unidades` | todos |
 | Bodegas | `/bodegas` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
+| Trabajadores | `/trabajadores` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA (flag `trabajadores`, sc-119) |
 | Transferencias | `/transferencias` | SUPERUSUARIO, ADMIN |
 | Órdenes de ingreso | `/ordenes-ingreso` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
 | Toma de inventario | `/tomas-inventario` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
@@ -106,6 +107,21 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
   Filas con `dias_en_revision > 30` se resaltan con `bg-amber-50`. Sin ítem propio en el
   Sidebar; se llega desde el botón "Equipos en revisión" de `/unidades`.
 - `EmptyState` con el mensaje exacto de la Excepción 1: "No hay equipos en revisión actualmente."
+
+### `/trabajadores` (sc-119, flag `trabajadores`)
+- Listado de trabajadores de la empresa (búsqueda por nombre/RUT, "Incluir inactivos"), con
+  equipos y consumibles asignados. Alta/edición con los datos del alta de cliente (CU-65): RUT
+  (no editable), nombre, dirección, comuna, teléfono, correo. Desactivar/reactivar con confirmación.
+
+### `/trabajadores/[id]`
+- Ficha del trabajador + **Equipos asignados** ("Asignar equipos": lista de unidades `En bodega`
+  con búsqueda y selección múltiple; "Recibir en bodega" por fila) + **Consumibles en su poder**
+  ("Entregar consumible" con saldo en vivo de la bodega; "Devolver a bodega" por fila).
+
+### `/unidades/[id]` — trabajador de la empresa (sc-119)
+- Con el flag activo: "Asignar a trabajador" (unidad `En bodega`) y "Recibir en bodega" (unidad
+  `Asignado a trabajador`). La sección "Ubicación externa" (CU-48) muestra al trabajador (nombre
+  con enlace, RUT, teléfono, correo, dirección).
 
 ### `/salidas`
 - **CUs:** CU-57 (salida de equipos/consumibles a técnico), CU-58 (inventario personal del técnico,

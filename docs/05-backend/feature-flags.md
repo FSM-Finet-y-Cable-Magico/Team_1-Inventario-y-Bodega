@@ -13,6 +13,7 @@ administración: los valores se cambian en el código o por variables de entorno
 |------|--------|-----------|------------------|
 | `usuarios` | Panel de gestión de usuarios (`/usuarios`, `/usuarios/[id]`) | desactivado | desactivado |
 | `jornada` | Vista del técnico de terreno (`/jornada`, módulo Terreno) | desactivado | desactivado |
+| `trabajadores` | Trabajadores de la empresa y asignación de equipos/consumibles (`/trabajadores`, sc-119, ver `trabajadores.md`) | desactivado | desactivado |
 
 ## 2. Cómo cambiar un flag
 
@@ -20,8 +21,8 @@ administración: los valores se cambian en el código o por variables de entorno
 
 ```ts
 export const FLAGS_POR_EMPRESA: Record<number, FeatureFlags> = {
-  1: { usuarios: false, jornada: false }, // Finet
-  2: { usuarios: false, jornada: false }, // Cable Mágico
+  1: { usuarios: false, jornada: false, trabajadores: false }, // Finet
+  2: { usuarios: false, jornada: false, trabajadores: false }, // Cable Mágico
 };
 ```
 
@@ -39,6 +40,8 @@ FEATURE_<FLAG>_EMPRESA_<ID>=true|false
 | `FEATURE_USUARIOS_EMPRESA_2` | Panel de usuarios para Cable Mágico |
 | `FEATURE_JORNADA_EMPRESA_1` | Mi jornada para Finet |
 | `FEATURE_JORNADA_EMPRESA_2` | Mi jornada para Cable Mágico |
+| `FEATURE_TRABAJADORES_EMPRESA_1` | Trabajadores de la empresa para Finet |
+| `FEATURE_TRABAJADORES_EMPRESA_2` | Trabajadores de la empresa para Cable Mágico |
 
 Valores aceptados: `true`/`1` o `false`/`0`. Vacía o con otro valor → se ignora y rige el archivo.
 El backend lee los flags en cada petición, pero las variables de entorno solo cambian al
@@ -57,7 +60,7 @@ frontend agregar el tipo (`FeatureName`) y la ruta en `RUTAS_CON_FEATURE`
 | `@Feature('<flag>')` | Decorador reutilizable (metadata + `FeatureGuard`). Se pone en el método (o en la clase), junto a `AuthGuard('jwt')` de la clase. |
 | `FeatureGuard` | Si el flag está apagado responde **403** con `{ success: false, codigo: 'MODULO_DESACTIVADO', feature, message }`. |
 | `FeatureFlagsModule` | `@Global`: cualquier módulo puede usar `@Feature` sin importarlo. |
-| `GET /api/feature-flags` | JWT, cualquier rol. Responde `{ success: true, data: { id_empresa, flags: { usuarios, jornada } }, message }`. |
+| `GET /api/feature-flags` | JWT, cualquier rol. Responde `{ success: true, data: { id_empresa, flags: { usuarios, jornada, trabajadores } }, message }`. |
 
 ## 4. SUPERUSUARIO
 
@@ -90,6 +93,16 @@ puede usar sus endpoints. El resto de los roles usa los flags de la empresa de s
 | `GET /api/tecnicos/:id/inventario` (CU-58) | No | Lo usa Salidas. |
 | `GET /api/tipos-trabajo` (CU-70) | No | Catálogo que también pueden consultar otros grupos. |
 | `/api/integraciones/*` (X-API-KEY) | No | Integración con G3/G8 (cierres de OT, activaciones, stock). No depende de la pantalla. |
+
+### Flag `trabajadores` (sc-119)
+
+| Endpoint | ¿Bloqueado? | Motivo |
+|----------|-------------|--------|
+| `/api/trabajadores/*` (los 8 endpoints) | **Sí** | `@Feature` en la clase. Además el servicio exige el flag de la **empresa en que se opera** (también al SUPERUSUARIO). |
+| `PATCH /api/unidades/:id/cambiar-estado` desde `Asignado a trabajador` | No | Si se apaga el módulo con equipos asignados, igual pueden salir del estado (a `En bodega` o `En revisión`). |
+
+> **Antes de activarlo:** el estado `Asignado a trabajador` aparece en `unidad_equipo.estado`,
+> que también leen Terreno (G3) y CRM (G8). Hay que avisarles primero.
 
 ## 6. Frontend
 

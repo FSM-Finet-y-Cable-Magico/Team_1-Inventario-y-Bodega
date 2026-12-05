@@ -257,6 +257,8 @@ CU-48 (ubicación externa en la ficha — sc-139): `GET /api/unidades/:id/ficha`
   responde.
 - `En préstamo externo` → `tipo: PRESTAMO_EXTERNO` con receptor, RUT, `PE-XXXXX` (`correlativo`)
   y motivo (`detalle`) del `prestamo_externo` ACTIVO de la unidad.
+- `Asignado a trabajador` (sc-119) → `tipo: TRABAJADOR` con nombre, RUT, teléfono, correo,
+  dirección y comuna del `trabajador_empresa` (`unidad_equipo.id_trabajador_asignado`).
 - `En bodega` / `Dado de baja` → `null`.
 - Excepción 1: `campos_faltantes` lista las claves sin registrar y la ficha las marca
   ("Campos sin registrar: ..."). Solo lectura, sin auditoría. Variables G3 por entorno (sin

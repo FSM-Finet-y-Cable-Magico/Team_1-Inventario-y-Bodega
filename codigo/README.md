@@ -114,6 +114,7 @@ código, agregar al `.env` (ver `.env.example`) y reiniciar con `docker compose 
 ```bash
 FEATURE_USUARIOS_EMPRESA_1=true    # panel de usuarios para Finet
 FEATURE_JORNADA_EMPRESA_2=true     # Mi jornada para Cable Mágico
+FEATURE_TRABAJADORES_EMPRESA_1=true  # trabajadores de la empresa para Finet (sc-119)
 ```
 
 Detalle en `docs/05-backend/feature-flags.md`.

@@ -686,3 +686,56 @@ export async function getFeatureFlags(): Promise<import('$lib/types').FeatureFla
 	);
 	return respuesta.data;
 }
+
+// sc-119: trabajadores de la empresa (módulo con flag 'trabajadores').
+// Asignación de equipos (estado 'Asignado a trabajador') y de consumibles por cantidad.
+export async function getTrabajadores(params: { buscar?: string; incluir_inactivos?: boolean } = {}) {
+	const qs = new URLSearchParams();
+	if (params.buscar) qs.set('buscar', params.buscar);
+	if (params.incluir_inactivos) qs.set('incluir_inactivos', 'true');
+	const q = qs.toString();
+	return api.get<import('$lib/types').Trabajador[]>(`/trabajadores${q ? `?${q}` : ''}`);
+}
+
+export async function getTrabajador(id: number) {
+	return api.get<import('$lib/types').TrabajadorDetalle>(`/trabajadores/${id}`);
+}
+
+export async function crearTrabajador(data: import('$lib/types').TrabajadorPayload) {
+	return api.post<{ success: boolean; data: import('$lib/types').Trabajador; message: string }>('/trabajadores', data);
+}
+
+export async function editarTrabajador(id: number, data: Partial<import('$lib/types').TrabajadorPayload>) {
+	return api.patch<{ success: boolean; data: import('$lib/types').Trabajador; message: string }>(`/trabajadores/${id}`, data);
+}
+
+export async function asignarEquiposTrabajador(id: number, data: { ids_unidades: number[]; observacion?: string }) {
+	return api.post<{ success: boolean; asignados: string[]; message: string }>(`/trabajadores/${id}/equipos`, data);
+}
+
+export async function devolverEquipoTrabajador(
+	idUnidad: number,
+	data: { id_bodega_destino: number; ubicacion_fisica?: string; observacion?: string }
+) {
+	return api.post<{ success: boolean; message: string }>(`/trabajadores/equipos/${idUnidad}/devolver`, data);
+}
+
+export async function asignarConsumibleTrabajador(
+	id: number,
+	data: { id_bodega: number; id_tipo_equipo: number; cantidad: number; observacion?: string }
+) {
+	return api.post<{ success: boolean; saldo_trabajador: number; stock_bodega: number; message: string }>(
+		`/trabajadores/${id}/consumibles`,
+		data
+	);
+}
+
+export async function devolverConsumibleTrabajador(
+	id: number,
+	data: { id_bodega: number; id_tipo_equipo: number; cantidad: number; observacion?: string }
+) {
+	return api.post<{ success: boolean; saldo_trabajador: number; stock_bodega: number; message: string }>(
+		`/trabajadores/${id}/consumibles/devolver`,
+		data
+	);
+}

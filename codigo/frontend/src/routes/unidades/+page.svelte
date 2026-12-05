@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { featureFlags } from '$lib/stores/feature-flags';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getUnits, getCatalog, createUnit, getWarehouses, ingresarConsumible, updateConsumible } from '$lib/api/index';
@@ -50,10 +51,12 @@
 	let createSuccess = $state('');
 
 	// Deben coincidir exactamente (tildes incluidas) con los estados del backend
-	const estados = [
+	// sc-119: 'Asignado a trabajador' solo existe con el módulo de trabajadores activo
+	const estados = $derived([
 		'En bodega', 'Asignado a técnico', 'Instalado en cliente',
-		'En revisión', 'En préstamo externo', 'Dado de baja'
-	];
+		'En revisión', 'En préstamo externo', 'Dado de baja',
+		...($featureFlags?.trabajadores ? ['Asignado a trabajador'] : [])
+	]);
 
 	const estadoBadge: Record<string, string> = {
 		'En bodega': 'default',
@@ -61,7 +64,8 @@
 		'Instalado en cliente': 'success',
 		'En revisión': 'warning',
 		'En préstamo externo': 'info',
-		'Dado de baja': 'danger'
+		'Dado de baja': 'danger',
+		'Asignado a trabajador': 'info'
 	};
 
 	async function load() {

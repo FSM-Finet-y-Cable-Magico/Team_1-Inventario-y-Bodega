@@ -6,17 +6,19 @@
 		getUnit, changeUnitState, getUnitHistory, getWarehouses, updateUnit,
 		registrarBaja, registrarDonacion, validarDatosDonacion,
 		registrarResultadoRevision, reacondicionarUnidad, enviarAReparacionExterna, registrarRetornoReparacion,
-		getCierresReparacion, esAvisoGarantia
+		getCierresReparacion, esAvisoGarantia,
+		getTrabajadores, asignarEquiposTrabajador, devolverEquipoTrabajador
 	} from '$lib/api/index';
+	import { featureFlags } from '$lib/stores/feature-flags';
 	import { userRoles } from '$lib/stores/auth';
-	import type { UnidadEquipo, HistorialEstado, EstadoUnidad, Bodega, CierreReparacion } from '$lib/types';
+	import type { UnidadEquipo, HistorialEstado, EstadoUnidad, Bodega, CierreReparacion, Trabajador } from '$lib/types';
 	import { MOTIVOS_BAJA } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import FormField from '$lib/components/FormField.svelte';
 	import Badge from '$lib/components/Badge.svelte';
-	import { ArrowLeft, RotateCw, Pencil, Ban, ClipboardCheck, PackageCheck, Wrench, PackageOpen } from '@lucide/svelte';
+	import { ArrowLeft, RotateCw, Pencil, Ban, ClipboardCheck, PackageCheck, Wrench, PackageOpen, Contact } from '@lucide/svelte';
 
 	let unit = $state<UnidadEquipo | null>(null);
 	let history = $state<HistorialEstado[]>([]);
@@ -46,8 +48,76 @@
 		numero_prestamo: 'N° de préstamo',
 		motivo: 'motivo'
 	};
-	const etiquetasFaltantes = (campos: string[]) =>
-		campos.map((c) => ETIQUETAS_CAMPO_UBICACION[c] ?? c).join(', ');
+	const etiquetasFaltantes = (campos: string[], tipo?: string) =>
+		campos
+			.map((c) =>
+				// sc-119: en el trabajador el nombre no es "del técnico"
+				tipo === 'TRABAJADOR' && c === 'nombre_completo' ? 'nombre del trabajador' : (ETIQUETAS_CAMPO_UBICACION[c] ?? c)
+			)
+			.join(', ');
+
+	// sc-119: asignación a trabajador de la empresa (flag 'trabajadores')
+	const ESTADO_TRABAJADOR = 'Asignado a trabajador';
+	const moduloTrabajadores = $derived($featureFlags?.trabajadores === true);
+	let showAsignarTrabajador = $state(false);
+	let trabajadoresActivos = $state<Trabajador[]>([]);
+	let asignarTrabajadorForm = $state({ id_trabajador: 0, observacion: '' });
+	let asignarTrabajadorError = $state('');
+	let asignandoTrabajador = $state(false);
+	let showRecibirTrabajador = $state(false);
+	let recibirTrabajadorForm = $state({ id_bodega_destino: 0, ubicacion_fisica: '', observacion: '' });
+	let recibirTrabajadorError = $state('');
+	let recibiendoTrabajador = $state(false);
+
+	async function abrirAsignarTrabajador() {
+		asignarTrabajadorForm = { id_trabajador: 0, observacion: '' };
+		asignarTrabajadorError = '';
+		showAsignarTrabajador = true;
+		try {
+			trabajadoresActivos = await getTrabajadores();
+		} catch (err: unknown) {
+			asignarTrabajadorError = err instanceof Error ? err.message : 'No se pudieron cargar los trabajadores';
+		}
+	}
+
+	async function handleAsignarTrabajador() {
+		if (!unit) return;
+		asignarTrabajadorError = '';
+		asignandoTrabajador = true;
+		try {
+			const r = await asignarEquiposTrabajador(asignarTrabajadorForm.id_trabajador, {
+				ids_unidades: [unit.id_unidad],
+				observacion: asignarTrabajadorForm.observacion.trim() || undefined
+			});
+			showAsignarTrabajador = false;
+			success = r.message;
+			await load();
+		} catch (err: unknown) {
+			asignarTrabajadorError = err instanceof Error ? err.message : 'Error al asignar el equipo';
+		} finally {
+			asignandoTrabajador = false;
+		}
+	}
+
+	async function handleRecibirTrabajador() {
+		if (!unit) return;
+		recibirTrabajadorError = '';
+		recibiendoTrabajador = true;
+		try {
+			const r = await devolverEquipoTrabajador(unit.id_unidad, {
+				id_bodega_destino: recibirTrabajadorForm.id_bodega_destino,
+				ubicacion_fisica: recibirTrabajadorForm.ubicacion_fisica.trim() || undefined,
+				observacion: recibirTrabajadorForm.observacion.trim() || undefined
+			});
+			showRecibirTrabajador = false;
+			success = r.message;
+			await load();
+		} catch (err: unknown) {
+			recibirTrabajadorError = err instanceof Error ? err.message : 'Error al recibir el equipo';
+		} finally {
+			recibiendoTrabajador = false;
+		}
+	}
 	let changeError = $state('');
 	let changing = $state(false);
 
@@ -122,7 +192,9 @@
 	// Las claves deben coincidir exactamente (tildes incluidas) con el backend
 	const estadoBadge: Record<string, string> = {
 		'En bodega': 'default', 'Asignado a técnico': 'info', 'Instalado en cliente': 'success',
-		'En revisión': 'warning', 'En préstamo externo': 'info', 'Dado de baja': 'danger'
+		'En revisión': 'warning', 'En préstamo externo': 'info', 'Dado de baja': 'danger',
+		// sc-119
+		'Asignado a trabajador': 'info'
 	};
 
 	// CU-33: formato de fechas DD/MM/YYYY
@@ -154,8 +226,10 @@
 
 	type TransitionMap = Record<string, string[]>;
 	const transiciones: TransitionMap = {
-		'En bodega': ['Asignado a técnico', 'En préstamo externo', 'Dado de baja'],
+		'En bodega': ['Asignado a técnico', 'En préstamo externo', 'Dado de baja', 'Asignado a trabajador'],
 		'Asignado a técnico': ['Instalado en cliente', 'En bodega', 'En revisión'],
+		// sc-119: la asignación se hace con "Asignar a trabajador" (exige el trabajador)
+		'Asignado a trabajador': ['En bodega', 'En revisión'],
 		'Instalado en cliente': ['En revisión'],
 		'En revisión': ['En bodega', 'En préstamo externo', 'Dado de baja'],
 		// CU-82: transición ampliada (retorno de préstamo externo a revisión)
@@ -615,6 +689,23 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 												Técnico: {unit.ubicacion_externa.datos.nombre_completo || 'Sin registrar'}
 												· RUT: {unit.ubicacion_externa.datos.rut || 'Sin registrar'}
 											</p>
+										{:else if unit.ubicacion_externa.tipo === 'TRABAJADOR'}
+											<!-- sc-119: trabajador de la empresa que tiene el equipo -->
+											<p>
+												Trabajador de la empresa:
+												{#if unit.ubicacion_externa.datos.id_trabajador && moduloTrabajadores}
+													<a href={`/trabajadores/${unit.ubicacion_externa.datos.id_trabajador}`} class="text-primary hover:underline">{unit.ubicacion_externa.datos.nombre_completo || 'Sin registrar'}</a>
+												{:else}
+													{unit.ubicacion_externa.datos.nombre_completo || 'Sin registrar'}
+												{/if}
+												· RUT: {unit.ubicacion_externa.datos.rut || 'Sin registrar'}
+											</p>
+											<p>
+												Teléfono: {unit.ubicacion_externa.datos.telefono || 'Sin registrar'}{unit.ubicacion_externa.datos.email ? ` · ${unit.ubicacion_externa.datos.email}` : ''}
+											</p>
+											{#if unit.ubicacion_externa.datos.direccion}
+												<p>Dirección: {unit.ubicacion_externa.datos.direccion}{unit.ubicacion_externa.datos.comuna ? `, ${unit.ubicacion_externa.datos.comuna}` : ''}</p>
+											{/if}
 										{:else if unit.ubicacion_externa.tipo === 'CLIENTE'}
 											<p>
 												Cliente: {unit.ubicacion_externa.datos.nombre || 'Sin registrar'}
@@ -639,7 +730,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 										<!-- CU-48 Excepción 1: campos del responsable externo sin registrar -->
 										{#if unit.ubicacion_externa.campos_faltantes.length > 0}
 											<p class="text-xs text-amber-700">
-												Campos sin registrar: {etiquetasFaltantes(unit.ubicacion_externa.campos_faltantes)}
+												Campos sin registrar: {etiquetasFaltantes(unit.ubicacion_externa.campos_faltantes, unit.ubicacion_externa.tipo)}
 											</p>
 										{/if}
 									</div>
@@ -706,6 +797,23 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 							}}>
 								<Wrench class="h-4 w-4" />
 								Enviar a reparación externa
+							</Button>
+						{/if}
+						<!-- sc-119: asignación a trabajador de la empresa (solo con el módulo activo) -->
+						{#if moduloTrabajadores && puedeEditarUnidad && unit.estado === 'En bodega'}
+							<Button variant="secondary" onclick={abrirAsignarTrabajador}>
+								<Contact class="h-4 w-4" />
+								Asignar a trabajador
+							</Button>
+						{/if}
+						{#if moduloTrabajadores && puedeEditarUnidad && unit.estado === ESTADO_TRABAJADOR}
+							<Button variant="secondary" onclick={() => {
+								recibirTrabajadorForm = { id_bodega_destino: 0, ubicacion_fisica: '', observacion: '' };
+								recibirTrabajadorError = '';
+								showRecibirTrabajador = true;
+							}}>
+								<PackageCheck class="h-4 w-4" />
+								Recibir en bodega
 							</Button>
 						{/if}
 						<!-- CU-76: solo disponible cuando la unidad está en préstamo externo -->
@@ -1179,6 +1287,66 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 		<div class="flex justify-end gap-3 pt-2">
 			<Button variant="secondary" onclick={() => (showResultado = false)} type="button">Cancelar</Button>
 			<Button type="submit" loading={resultadoGuardando} disabled={!resultadoForm.resultado}>Confirmar</Button>
+		</div>
+	</form>
+</Modal>
+
+<!-- sc-119: asignar a trabajador de la empresa (En bodega → Asignado a trabajador) -->
+<Modal title="Asignar a trabajador" open={showAsignarTrabajador} onclose={() => (showAsignarTrabajador = false)}>
+	<form onsubmit={(e: Event) => { e.preventDefault(); handleAsignarTrabajador(); }} class="space-y-4">
+		{#if asignarTrabajadorError}
+			<div class="bg-red-50 border border-red-200 text-destructive text-sm rounded-md px-3 py-2">{asignarTrabajadorError}</div>
+		{/if}
+		<FormField label="Trabajador" name="asig_trab" required helper="Trabajadores activos de su empresa">
+			<select id="asig_trab" bind:value={asignarTrabajadorForm.id_trabajador} required
+				class="w-full h-10 px-3 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
+				<option value={0} disabled>Seleccionar...</option>
+				{#each trabajadoresActivos as t}
+					<option value={t.id_trabajador}>{t.nombre_completo} ({t.rut})</option>
+				{/each}
+			</select>
+		</FormField>
+		<FormField label="Observación" name="asig_trab_obs" helper="Opcional, máximo 300 caracteres">
+			<textarea id="asig_trab_obs" bind:value={asignarTrabajadorForm.observacion} maxlength={300} rows={2}
+				class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"></textarea>
+		</FormField>
+		<div class="flex justify-end gap-2">
+			<Button variant="secondary" onclick={() => (showAsignarTrabajador = false)}>Cancelar</Button>
+			<Button type="submit" disabled={!asignarTrabajadorForm.id_trabajador || asignandoTrabajador}>
+				{asignandoTrabajador ? 'Asignando...' : 'Asignar'}
+			</Button>
+		</div>
+	</form>
+</Modal>
+
+<!-- sc-119: recibir en bodega el equipo de un trabajador (Asignado a trabajador → En bodega) -->
+<Modal title="Recibir en bodega" open={showRecibirTrabajador} onclose={() => (showRecibirTrabajador = false)}>
+	<form onsubmit={(e: Event) => { e.preventDefault(); handleRecibirTrabajador(); }} class="space-y-4">
+		{#if recibirTrabajadorError}
+			<div class="bg-red-50 border border-red-200 text-destructive text-sm rounded-md px-3 py-2">{recibirTrabajadorError}</div>
+		{/if}
+		<FormField label="Bodega de destino" name="rec_trab_bodega" required>
+			<select id="rec_trab_bodega" bind:value={recibirTrabajadorForm.id_bodega_destino} required
+				class="w-full h-10 px-3 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
+				<option value={0} disabled>Seleccionar...</option>
+				{#each warehouses as w}
+					<option value={w.id_bodega}>{w.nombre}</option>
+				{/each}
+			</select>
+		</FormField>
+		<FormField label="Ubicación física" name="rec_trab_ubic" helper="Opcional, máximo 60 caracteres">
+			<input id="rec_trab_ubic" type="text" maxlength={60} bind:value={recibirTrabajadorForm.ubicacion_fisica}
+				class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
+		</FormField>
+		<FormField label="Observación" name="rec_trab_obs" helper="Opcional, máximo 300 caracteres">
+			<textarea id="rec_trab_obs" bind:value={recibirTrabajadorForm.observacion} maxlength={300} rows={2}
+				class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"></textarea>
+		</FormField>
+		<div class="flex justify-end gap-2">
+			<Button variant="secondary" onclick={() => (showRecibirTrabajador = false)}>Cancelar</Button>
+			<Button type="submit" disabled={!recibirTrabajadorForm.id_bodega_destino || recibiendoTrabajador}>
+				{recibiendoTrabajador ? 'Guardando...' : 'Recibir en bodega'}
+			</Button>
 		</div>
 	</form>
 </Modal>

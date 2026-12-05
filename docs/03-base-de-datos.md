@@ -212,6 +212,7 @@ Valores literales (con tildes, deben coincidir EXACTO en front y back):
 
 ```
 'En bodega' | 'Asignado a técnico' | 'Instalado en cliente' | 'En revisión' | 'En préstamo externo' | 'Dado de baja'
+| 'Asignado a trabajador'   -- sc-119, solo con el flag 'trabajadores'
 ```
 
 Máquina de transiciones permitidas (valida el backend en `UnitsService.transicionarEstado` y la
@@ -219,8 +220,9 @@ replica el frontend):
 
 | Estado actual | Estados destino permitidos |
 |---|---|
-| `En bodega` | `Asignado a técnico`, `En préstamo externo`, `Dado de baja` |
+| `En bodega` | `Asignado a técnico`, `En préstamo externo`, `Dado de baja`, `Asignado a trabajador` (sc-119, solo por `POST /trabajadores/:id/equipos`) |
 | `Asignado a técnico` | `Instalado en cliente`, `En bodega`, `En revisión` |
+| `Asignado a trabajador` | `En bodega`, `En revisión` (sc-119, por analogía con `Asignado a técnico`) |
 | `Instalado en cliente` | `En revisión` |
 | `En revisión` | `En bodega`, `En préstamo externo`, `Dado de baja` |
 | `En préstamo externo` | `En bodega`, `En revisión` |
@@ -360,3 +362,15 @@ de `integracion_cierre`, `borrador_cierre` y `cierre_reparacion` y el `id_usuari
 movimientos (pueden venir de G3), y los identificadores externos (`id_ot`, `id_cliente_externo`,
 `id_servicio_externo`, `id_contrato_externo`) que pertenecen a G3/G8. En la BDD global de la VPS
 (`OMITIR_MIGRACIONES=true`) el esquema lo administra otro grupo, así que estas FK no se aplican allí.
+
+## sc-119 · Trabajadores de la empresa
+
+Cambios **solo aditivos** (`scripts/migrar.ts` + `database/init.sql`; la base es compartida):
+
+| Objeto | Detalle |
+|--------|---------|
+| `trabajador_empresa` | `id_trabajador` PK, `id_empresa` FK `empresa`, `rut` VARCHAR(12), `nombre_completo` VARCHAR(80), `direccion` VARCHAR(100), `comuna` VARCHAR(60) NULL, `telefono` VARCHAR(16), `email` VARCHAR(120) NULL, `tipo` VARCHAR(30) DEFAULT `'Trabajador de la empresa'`, `activo` BOOLEAN, `id_usuario_registro` FK `usuario`, `fecha_creacion`, `fecha_actualizacion`. **UNIQUE (`id_empresa`, `rut`)**. |
+| `inventario_trabajador` | Saldo de consumibles por trabajador: `id_trabajador` FK, `id_tipo_equipo` FK, `cantidad` NUMERIC(10,2) `CHECK (cantidad >= 0)`. **UNIQUE (`id_trabajador`, `id_tipo_equipo`)**. |
+| `unidad_equipo.id_trabajador_asignado` | INTEGER NULL, FK `trabajador_empresa` (en `migrar.ts` va por `RELACIONES_FISICAS`, `NOT VALID` + validación). |
+
+No se escribe en tablas de Terreno/CRM (`cliente`, etc.). Detalle en `docs/05-backend/trabajadores.md`.

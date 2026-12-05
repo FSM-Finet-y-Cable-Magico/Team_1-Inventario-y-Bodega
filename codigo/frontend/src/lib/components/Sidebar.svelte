@@ -17,7 +17,8 @@
 		BarChart3,
 		ClipboardList,
 		ClipboardCheck,
-		Smartphone
+		Smartphone,
+		Contact
 	} from '@lucide/svelte';
 	import { authStore, userRoles } from '$lib/stores/auth';
 	import { featureFlags, rutaDisponible } from '$lib/stores/feature-flags';
@@ -45,6 +46,8 @@
 		// CU-97: toma de inventario físico
 		{ label: 'Toma de inventario', icon: ClipboardCheck, path: '/tomas-inventario', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] },
 		{ label: 'Salidas', icon: Truck, path: '/salidas', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
+		// sc-119: trabajadores de la empresa (flag 'trabajadores')
+		{ label: 'Trabajadores', icon: Contact, path: '/trabajadores', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'] },
 		{ label: 'Transferencias', icon: ArrowLeftRight, path: '/transferencias', roles: ['SUPERUSUARIO', 'ADMIN'] },
 		// CU-78: bandeja de solicitudes de baja definitiva
 		{ label: 'Bajas', icon: Ban, path: '/bajas', roles: ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },

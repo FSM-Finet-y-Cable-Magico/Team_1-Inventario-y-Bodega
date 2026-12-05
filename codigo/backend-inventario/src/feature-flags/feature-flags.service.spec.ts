@@ -6,15 +6,17 @@ import { FEATURE_KEY } from './feature-flags.config';
 
 // sc-118 · Feature flags por empresa
 describe('FeatureFlagsService', () => {
-  it('por defecto usuarios y jornada están desactivados en ambas empresas', () => {
+  it('por defecto usuarios, jornada y trabajadores están desactivados en ambas empresas', () => {
     const service = new FeatureFlagsService({});
     expect(service.flagsDeEmpresa(1)).toEqual({
       usuarios: false,
       jornada: false,
+      trabajadores: false,
     });
     expect(service.flagsDeEmpresa(2)).toEqual({
       usuarios: false,
       jornada: false,
+      trabajadores: false,
     });
   });
 
@@ -34,6 +36,7 @@ describe('FeatureFlagsService', () => {
     expect(service.flagsDeEmpresa(2)).toEqual({
       usuarios: false,
       jornada: false,
+      trabajadores: false,
     });
   });
 
@@ -42,6 +45,7 @@ describe('FeatureFlagsService', () => {
     expect(service.flagsDeEmpresa(99)).toEqual({
       usuarios: false,
       jornada: false,
+      trabajadores: false,
     });
   });
 

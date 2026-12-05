@@ -15,7 +15,9 @@
   `inventario` (catálogo + unidades), `transferencias`, `bajas`, `donaciones`, `prestamos`, `health`,
   `alertas` (alertas activas del dashboard, `docs/05-backend/alertas.md`),
   `notificaciones` (campana persistida, `docs/05-backend/notificaciones.md`, CU-96),
-  `feature-flags` (módulos activables por empresa, `docs/05-backend/feature-flags.md`, sc-118).
+  `feature-flags` (módulos activables por empresa, `docs/05-backend/feature-flags.md`, sc-118),
+  `trabajadores` (trabajadores de la empresa y asignación de equipos/consumibles,
+  `docs/05-backend/trabajadores.md`, sc-119).
 
 ## 2. Seguridad transversal (obligatorio en todo endpoint)
 

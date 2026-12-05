@@ -30,6 +30,15 @@ Todas tipadas `<T>`. Nombre de endpoint backend en comentario:
   Store `src/lib/stores/feature-flags.ts` (`featureFlags`, `rutaDisponible`, `featureDeRuta`);
   ver `docs/05-backend/feature-flags.md`.
 
+### Trabajadores de la empresa (sc-119, flag `trabajadores`)
+- `getTrabajadores({buscar?, incluir_inactivos?})` → `GET /trabajadores`
+- `getTrabajador(id)` → `GET /trabajadores/:id` (con `equipos` y `consumibles`)
+- `crearTrabajador(data)` → `POST /trabajadores`; `editarTrabajador(id, data)` → `PATCH /trabajadores/:id`
+- `asignarEquiposTrabajador(id, {ids_unidades, observacion?})` → `POST /trabajadores/:id/equipos`
+- `devolverEquipoTrabajador(idUnidad, {id_bodega_destino, ubicacion_fisica?, observacion?})` → `POST /trabajadores/equipos/:idUnidad/devolver`
+- `asignarConsumibleTrabajador(id, {id_bodega, id_tipo_equipo, cantidad, observacion?})` → `POST /trabajadores/:id/consumibles`
+- `devolverConsumibleTrabajador(id, {...})` → `POST /trabajadores/:id/consumibles/devolver`
+
 ### Usuarios
 - `getUsers({activo?, buscar?, rol?})` → `GET /usuario` (CU-05)
 - `getUser(id)` → `GET /usuario/:id`
