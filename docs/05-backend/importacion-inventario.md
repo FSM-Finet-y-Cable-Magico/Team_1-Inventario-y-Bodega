@@ -31,12 +31,6 @@ mapeo que eligió el usuario, nunca de la IA ni del navegador.
 
 Respuestas con el formato común `{ success, data, message }`.
 
-**Despliegue con el proxy de SvelteKit (Railway):** SvelteKit rechaza con 403 ("Cross-site
-POST form submissions are forbidden") las subidas `multipart/form-data` si el servicio del
-frontend no tiene la variable `ORIGIN` con su URL pública (p. ej. `ORIGIN=https://<frontend>`).
-Con Docker/VPS no aplica: nginx envía `/api` directo al backend. Afecta igual a la subida de
-fichas técnicas PDF (CU-29).
-
 ## 2. Campos (plantilla)
 
 | Campo | Obligatorio | Regla |
