@@ -6,18 +6,19 @@ Todas en `codigo/frontend/src/routes/`. Sin loaders SSR; carga client-side con `
 
 | Ítem | Ruta | Roles |
 |------|------|-------|
-| Dashboard | `/dashboard` | SUPERUSUARIO, ADMIN |
-| Usuarios | `/usuarios` | SUPERUSUARIO, ADMIN (flag `usuarios`, sc-118) |
-| Catálogo | `/catalogo` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
+| Dashboard | `/dashboard` | ADMIN |
+| Usuarios | `/usuarios` | ADMIN (flag `usuarios`, sc-118) |
+| Catálogo | `/catalogo` | ADMIN, ADMIN_BODEGA |
 | Unidades | `/unidades` | todos |
-| Bodegas | `/bodegas` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
-| Transferencias | `/transferencias` | SUPERUSUARIO, ADMIN |
-| Órdenes de ingreso | `/ordenes-ingreso` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
-| Toma de inventario | `/tomas-inventario` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
-| Préstamos | `/prestamos` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
-| Bajas | `/bajas` | todos (aprobar/rechazar y pestaña Donaciones solo SUPERUSUARIO, ADMIN) |
-| Auditoría | `/auditoria` | SUPERUSUARIO, ADMIN |
-| Reportes | `/reportes` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
+| Bodegas | `/bodegas` | ADMIN, ADMIN_BODEGA |
+| Trabajadores | `/trabajadores` | ADMIN, ADMIN_BODEGA (flag `trabajadores`, sc-119) |
+| Transferencias | `/transferencias` | ADMIN |
+| Órdenes de ingreso | `/ordenes-ingreso` | ADMIN, ADMIN_BODEGA |
+| Toma de inventario | `/tomas-inventario` | ADMIN, ADMIN_BODEGA |
+| Préstamos | `/prestamos` | ADMIN, ADMIN_BODEGA |
+| Bajas | `/bajas` | todos (aprobar/rechazar y pestaña Donaciones solo ADMIN) |
+| Auditoría | `/auditoria` | ADMIN |
+| Reportes | `/reportes` | ADMIN, ADMIN_BODEGA |
 
 > La protección real está en el backend. El menú solo oculta ítems por rol.
 
@@ -45,10 +46,10 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
   incorrectos." (CU-01 Excepción 1).
 
 ### `/dashboard`
-- **CUs:** CU-15 (dashboard consolidado SUPERUSUARIO), CU-16 (mi dashboard), CU-46 (alertas stock),
+- **CUs:** CU-15 (sc-121: ya no hay vista de ambas empresas), CU-16 (mi dashboard), CU-46 (alertas stock),
   CU-94 (alertas activas).
-- **Endpoints:** `getDashboard()` (SUPERUSUARIO) o `getMyDashboard()` (resto); `getAlertasActivas()`
-  (CU-94, solo SUPERUSUARIO, ADMIN, ADMIN_BODEGA).
+- **Endpoints:** `getMyDashboard()` (todos los roles; sc-121); `getAlertasActivas()`
+  (CU-94, solo ADMIN, ADMIN_BODEGA).
 - KPIs: total unidades, bodegas activas, stock consumible, alertas stock mínimo, equipos por estado.
 - **CU-94:** sección "Alertas activas" bajo las tarjetas, con tabla manual: tipo de alerta (en
   negrita), empresa, descripción (≤100) y fecha/hora `DD/MM/YYYY HH:MM:SS` (`America/Santiago`).
@@ -59,8 +60,8 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
 ### `/usuarios`
 - **CUs:** CU-04 (crear), CU-05 (listar/filtrar), CU-07 (desactivar).
 - **Endpoints:** `getUsers()`, `getRoles()`, `getEmpresas()`, `createUser()`, `deleteUser()`.
-- Reglas: SUPERUSUARIO ve columna Empresa y elige empresa; ADMIN solo su empresa. No desactivar la
-  cuenta propia; solo SUPERUSUARIO gestiona SUPERUSUARIOS.
+- Reglas: el ADMIN ve y crea usuarios solo de su empresa (sc-121). No desactivar la cuenta propia;
+  el rol Superusuario ya no se ofrece ni se acepta.
 
 ### `/usuarios/[id]`
 - **CUs:** CU-06 (editar), CU-10 (restablecer contraseña), CU-07 (desactivar).
@@ -85,7 +86,7 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
   `createUnit()`, `ingresarConsumible()`, `updateConsumible()`.
 - El tipo seleccionado decide el formulario (serializado vs. consumible). Consumibles marcados
   `es_consumible`. TECNICO_TERRENO es solo lectura.
-- Botón "Equipos en revisión" (visible para `SUPERUSUARIO`/`ADMIN`/`ADMIN_BODEGA`) navega a
+- Botón "Equipos en revisión" (visible para `ADMIN`/`ADMIN_BODEGA`) navega a
   `/unidades/en-revision` (CU-77).
 
 ### `/unidades/[id]`
@@ -107,6 +108,21 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
   Sidebar; se llega desde el botón "Equipos en revisión" de `/unidades`.
 - `EmptyState` con el mensaje exacto de la Excepción 1: "No hay equipos en revisión actualmente."
 
+### `/trabajadores` (sc-119, flag `trabajadores`)
+- Listado de trabajadores de la empresa (búsqueda por nombre/RUT, "Incluir inactivos"), con
+  equipos y consumibles asignados. Alta/edición con los datos del alta de cliente (CU-65): RUT
+  (no editable), nombre, dirección, comuna, teléfono, correo. Desactivar/reactivar con confirmación.
+
+### `/trabajadores/[id]`
+- Ficha del trabajador + **Equipos asignados** ("Asignar equipos": lista de unidades `En bodega`
+  con búsqueda y selección múltiple; "Recibir en bodega" por fila) + **Consumibles en su poder**
+  ("Entregar consumible" con saldo en vivo de la bodega; "Devolver a bodega" por fila).
+
+### `/unidades/[id]` — trabajador de la empresa (sc-119)
+- Con el flag activo: "Asignar a trabajador" (unidad `En bodega`) y "Recibir en bodega" (unidad
+  `Asignado a trabajador`). La sección "Ubicación externa" (CU-48) muestra al trabajador (nombre
+  con enlace, RUT, teléfono, correo, dirección).
+
 ### `/salidas`
 - **CUs:** CU-57 (salida de equipos/consumibles a técnico), CU-58 (inventario personal del técnico,
   sección de consulta), CU-59 (validación en vivo de NS), CU-60 (consumibles con 2 decimales),
@@ -118,14 +134,14 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
   (escribir para filtrar); igual pasa por la validación en vivo (CU-59). Junto al consumible
   se muestra el saldo en vivo de la bodega (CU-62, pre-validación). Confirmar deshabilitado
   mientras haya NS inválidos o sin ítems. Ítem "Salidas" agregado al
-  Sidebar (roles `SUPERUSUARIO`, `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO` — el técnico solo
+  Sidebar (roles `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO` — el técnico solo
   consulta su inventario; el backend lo valida igual).
 
 ### `/bodegas`
 - **CUs:** CU-41 (crear con responsable), CU-42 (desactivar), CU-44 (listado con stock).
 - **Endpoints:** `getWarehouses()`, `getUsers({activo:true})`, `getEmpresas()`, `createWarehouse()`,
   `deactivateWarehouse()`.
-- Vista en **tarjetas** (no tabla). Responsable obligatorio; SUPERUSUARIO elige empresa.
+- Vista en **tarjetas** (no tabla). Responsable obligatorio; la empresa es la del usuario.
 
 ### `/bodegas/[id]`
 - **CUs:** CU-42 (editar), CU-45 (stock por tipo/estado), CU-46 (umbral mínimo).
@@ -139,7 +155,7 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
   aviso de garantía vigente y `ConfirmDialog` de confirmación fuerte.
 - **Endpoints:** `registrarBaja()`, `registrarDonacion()`.
 - **CU-80 encadenado:** si el motivo es `Donación a institución` y el actor aplica la baja directa
-  (ADMIN / SUPERUSUARIO / ADMIN_BODEGA), "Continuar" abre un **segundo paso** en el mismo modal con
+  (ADMIN / ADMIN_BODEGA), "Continuar" abre un **segundo paso** en el mismo modal con
   los datos de la institución (nombre, RUT, fecha no futura y resolución). Al confirmar se registra
   la baja y, acto seguido, la donación de ese equipo. El técnico de terreno no ve este paso: su
   solicitud queda pendiente y la unidad todavía no está dada de baja.
@@ -151,7 +167,8 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
 - **Endpoints:** `getTransfers()`, `getWarehouses()`, `getUnits()`, `getEmpresas()`,
   `getWarehousesByEmpresa()`, `createTransfer()`, `getTransferDetail()`, `approveTransfer()`,
   `rejectTransfer()`.
-- Aprobar/rechazar: botones solo para `SUPERUSUARIO`. Empresa origen = empresa del usuario (inmutable).
+- Aprobar/rechazar: botones solo para el `ADMIN` de la empresa de destino que no registró la
+  solicitud (`puedeResolver`, sc-121). Empresa origen = empresa del usuario (inmutable).
 - Estados backend `TRANSFERENCIA_PENDIENTE | _APROBADA | _RECHAZADA` → labels Pendiente/Aprobada/Rechazada.
 
 ### `/ordenes-ingreso`
@@ -160,9 +177,8 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
   `getWarehouses()`, `getWarehousesByEmpresa()`, `getEmpresas()`.
 - **CU-53:** columnas correlativo, proveedor, N.º documento, fecha del documento (**DD/MM/YYYY**),
   empresa destinataria, bodega de destino, estado y total de ítems. Filtros con `$effect` de
-  recarga: buscador (correlativo / N.º documento), nombre del proveedor, estado, rango de fechas
-  y empresa destinataria — este último **solo para el Superusuario**, porque al resto el backend
-  ya le acota el listado a su empresa. Al hacer clic en una fila se navega a la ficha de detalle.
+  recarga: buscador (correlativo / N.º documento), nombre del proveedor, estado y rango de fechas;
+  el backend acota el listado a la empresa del usuario (sc-121). Al hacer clic en una fila se navega a la ficha de detalle.
 - **CU-53 Excepción 1:** si los filtros no arrojan coincidencias, `EmptyState` con el mensaje
   exacto `No se encontraron órdenes con los filtros seleccionados.` (sin filtros aplicados el
   mensaje es el genérico de listado vacío, que no es la excepción del CU).
@@ -171,8 +187,8 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
   sub-formulario dinámico de ítems (agregar/quitar filas: tipo de equipo + cantidad esperada +
   garantía en días, precargada con la `garantiaDias` del tipo elegido). Tras crear muestra un
   banner con el correlativo asignado (`OI-XXXX`).
-- La **empresa destinataria** solo la elige el `SUPERUSUARIO`; para el resto de roles se
-  preselecciona la propia y no se envía en el payload (la fija el backend), igual que en CU-41.
+- La **empresa destinataria** es la del usuario: no se envía en el payload (la fija el backend),
+  igual que en CU-41 (sc-121).
 - **CU-52 Excepción 1:** validación en cliente antes de enviar (proveedor, documento, fecha,
   bodega, ≥1 ítem y cada ítem completo) que indica el error específico y no envía la petición;
   el `ValidationPipe` del backend la repite como red de seguridad.
@@ -213,7 +229,7 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
 - **CUs:** CU-78 (bandeja de solicitudes de baja definitiva).
 - **Endpoints:** `getBajas()`, `approveBaja()`, `rejectBaja()`.
 - Filtro por estado (`Pendiente de aprobación | Aprobada | Rechazada`); por defecto muestra las pendientes.
-- Aprobar/rechazar: botones solo para `SUPERUSUARIO` y `ADMIN`. Aprobar pide `ConfirmDialog`
+- Aprobar/rechazar: botones solo para `ADMIN`. Aprobar pide `ConfirmDialog`
   (la baja es irreversible); rechazar exige motivo (máx. 200).
 
 ### `/bajas` — pestaña Donaciones (CU-80)
@@ -231,8 +247,8 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
 - Los equipos se agregan por NS (solo unidades `En bodega` de la bodega de origen) y los
   consumibles por tipo + cantidad, mostrando el saldo disponible.
 - Validación en vivo de los mensajes de CU-59 antes de enviar; el backend los repite.
-- **CU-83:** por defecto muestra los `Activo`; filtros de estado y de empresa (este último solo
-  para `SUPERUSUARIO`), columna de días restantes con `Vencido hace N días` en rojo y `EmptyState`
+- **CU-83:** por defecto muestra los `Activo`; filtro de estado (la empresa es la del usuario,
+  sc-121), columna de días restantes con `Vencido hace N días` en rojo y `EmptyState`
   con el mensaje exacto del caso de uso. La tabla **no** muestra el tipo: el sistema solo registra
   préstamos (ver `05-backend/prestamos.md` §2).
 - **CU-84:** cuando el backend rechaza ítems, el modal reparte las frases del mensaje entre los
@@ -249,7 +265,7 @@ Redirige: con token → `/dashboard`, sin token → `/login`.
 ### `/reportes/stock`
 - **CUs:** CU-85 (reporte de stock actual), CU-92 (exportar reporte a Excel).
 - **Endpoint:** `generarReporteStock()` → `GET /reportes/stock`, `exportarReporteExcel()` → `GET /reportes/exportar/excel?tipo=stock`.
-- Filtros opcionales por empresa (solo SUPERUSUARIO), bodega y tipo de equipo.
+- Filtros opcionales por bodega y tipo de equipo (la empresa es la del usuario, sc-121).
 - Tabla por tipo y bodega con estados, total activo, umbral y alerta visual bajo umbral.
 - Botón "Exportar → Excel" habilitado al contar con resultados visibles; maneja timeout de 15s (E1) con banner de error.
 

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { getUsers, getRoles, createUser, deleteUser, getEmpresas } from '$lib/api/index';
-	import type { Usuario, Rol, Empresa } from '$lib/types';
+	import { getUsers, getRoles, createUser, deleteUser } from '$lib/api/index';
+	import type { Usuario, Rol } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import FormField from '$lib/components/FormField.svelte';
@@ -30,21 +30,10 @@
 		});
 	}
 
-	// CU-07: solo un Superusuario puede editar/desactivar a otro Superusuario
-	function esUsuarioSuperusuario(u: Usuario): boolean {
-		return u.roles?.some((r) => r.nombre_rol === 'SUPERUSUARIO') ?? false;
-	}
-
-	function puedeEditarUsuario(u: Usuario): boolean {
-		return esSuperusuario || !esUsuarioSuperusuario(u);
-	}
-
 	let showCreate = $state(false);
 	// CU-04: nombre completo, usuario, contraseña, empresa, rol y estado
-	let createForm = $state({ nombre_usuario: '', nombre_completo: '', password: '', roles: [] as number[], id_empresa: 0, activo: true });
-	let empresas = $state<Empresa[]>([]);
-	// Solo el Superusuario puede asignar otra empresa (CU-04)
-	const esSuperusuario = $derived($userRoles.includes('SUPERUSUARIO'));
+	// (sc-121: la empresa es siempre la del Administrador que crea)
+	let createForm = $state({ nombre_usuario: '', nombre_completo: '', password: '', roles: [] as number[], activo: true });
 	const hayFiltrosActivos = $derived(Boolean(search || filtroRol || filtroEstado !== ''));
 	let createError = $state('');
 	let creating = $state(false);
@@ -74,7 +63,6 @@
 
 	onMount(async () => {
 		load();
-		try { empresas = await getEmpresas(); } catch { /* sin permiso */ }
 	});
 
 	$effect(() => {
@@ -86,12 +74,9 @@
 		createError = '';
 		creating = true;
 		try {
-			const { id_empresa, ...rest } = createForm;
-			// la empresa solo se envía si el Superusuario eligió una distinta
-			const payload: Record<string, unknown> = esSuperusuario && id_empresa ? { ...rest, id_empresa } : rest;
-			await createUser(payload);
+			await createUser({ ...createForm });
 			showCreate = false;
-			createForm = { nombre_usuario: '', nombre_completo: '', password: '', roles: [], id_empresa: 0, activo: true };
+			createForm = { nombre_usuario: '', nombre_completo: '', password: '', roles: [], activo: true };
 			await load();
 		} catch (err: unknown) {
 			createError = err instanceof Error ? err.message : 'Error al crear usuario';
@@ -134,11 +119,7 @@
 		</div>
 	</div>
 	<p class="text-sm text-muted mb-6">
-		{#if esSuperusuario}
-			Listado consolidado de usuarios de todas las empresas.
-		{:else}
-			Mostrando usuarios de <span class="font-medium text-foreground">{$currentUser?.empresa?.nombre ?? 'su empresa'}</span>.
-		{/if}
+		Mostrando usuarios de <span class="font-medium text-foreground">{$currentUser?.empresa?.nombre ?? 'su empresa'}</span>.
 	</p>
 
 	<!-- CU-05: filtros por rol, estado o nombre (completo o de usuario) -->
@@ -206,9 +187,6 @@
 						<tr class="border-b border-border bg-surface/50">
 							<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Nombre completo</th>
 							<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Nombre de usuario</th>
-							{#if esSuperusuario}
-								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Empresa</th>
-							{/if}
 							<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Rol</th>
 							<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Estado</th>
 							<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Fecha de creación</th>
@@ -220,9 +198,6 @@
 							<tr class="border-b border-border transition-colors hover:bg-surface-alt/50 {i % 2 === 0 ? 'bg-white' : 'bg-surface/30'}">
 								<td class="px-4 py-3 font-medium text-foreground">{user.nombre_completo}</td>
 								<td class="px-4 py-3 text-foreground">{user.nombre_usuario}</td>
-								{#if esSuperusuario}
-									<td class="px-4 py-3 text-foreground">{user.empresa_nombre || '-'}</td>
-								{/if}
 								<td class="px-4 py-3">
 									<div class="flex flex-wrap gap-1">
 										{#each user.roles ?? [] as rol}
@@ -239,18 +214,15 @@
 								<td class="px-4 py-3 text-muted whitespace-nowrap">{fmtFecha(user.fecha_creacion)}</td>
 								<td class="px-4 py-3 text-right">
 									<div class="flex items-center justify-end gap-1">
-										{#if puedeEditarUsuario(user)}
-											<button
-												onclick={() => goto(`/usuarios/${user.id_usuario}`)}
-												class="p-1.5 rounded-md hover:bg-surface-alt text-muted hover:text-foreground transition-colors"
-												aria-label="Editar usuario"
-											>
-												<Pencil class="h-4 w-4" />
-											</button>
-										{/if}
+										<button
+											onclick={() => goto(`/usuarios/${user.id_usuario}`)}
+											class="p-1.5 rounded-md hover:bg-surface-alt text-muted hover:text-foreground transition-colors"
+											aria-label="Editar usuario"
+										>
+											<Pencil class="h-4 w-4" />
+										</button>
 										<!-- CU-07 Excepción 1: no se puede desactivar la cuenta propia -->
-										<!-- CU-07: solo un Superusuario puede desactivar a otro Superusuario -->
-										{#if user.activo && user.id_usuario !== $currentUser?.id_usuario && puedeEditarUsuario(user)}
+										{#if user.activo && user.id_usuario !== $currentUser?.id_usuario}
 											<button
 												onclick={() => (deletingUser = user)}
 												class="p-1.5 rounded-md hover:bg-red-50 text-muted hover:text-destructive transition-colors"
@@ -296,20 +268,8 @@
 
 		<!-- CU-04: empresa asignada; un Administrador solo crea en su propia empresa -->
 		<FormField label="Empresa" name="emp">
-			{#if esSuperusuario}
-				<select id="emp" bind:value={createForm.id_empresa}
-					class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
-					<option value={$currentUser?.empresa?.id ?? 0}>Mi empresa ({$currentUser?.empresa?.nombre ?? '—'})</option>
-					{#each empresas as emp}
-						{#if emp.id !== ($currentUser?.empresa?.id ?? 0)}
-							<option value={emp.id}>{emp.nombre}</option>
-						{/if}
-					{/each}
-				</select>
-			{:else}
-				<input id="emp" type="text" disabled value={$currentUser?.empresa?.nombre ?? '—'}
-					class="w-full px-3 py-2 border border-border rounded-md text-sm bg-surface-alt text-muted" />
-			{/if}
+			<input id="emp" type="text" disabled value={$currentUser?.empresa?.nombre ?? '—'}
+				class="w-full px-3 py-2 border border-border rounded-md text-sm bg-surface-alt text-muted" />
 		</FormField>
 
 		<FormField label="Contraseña" name="pw" required>

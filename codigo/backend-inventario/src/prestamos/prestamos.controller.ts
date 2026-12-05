@@ -28,14 +28,14 @@ export class PrestamosController {
 
   // CU-81 · Registrando préstamo externo de equipos
   @Post()
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   registrar(@Body() dto: CreatePrestamoDto, @CurrentUser() actor: ActorJwt) {
     return this.prestamosService.registrar(dto, actor);
   }
 
   // CU-83 · Consultando tabla de préstamos externos activos
   @Get()
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   listar(
     @Query('estado') estado: string,
     @Query('id_empresa') idEmpresa: string,
@@ -49,7 +49,7 @@ export class PrestamosController {
 
   // CU-83 · Consultando tabla de préstamos externos activos
   @Get(':id')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   detalle(@Param('id') id: string, @CurrentUser() actor: ActorJwt) {
     return this.prestamosService.obtenerDetalle(+id, actor);
   }
@@ -57,7 +57,7 @@ export class PrestamosController {
   // CU-82 · Registrando retorno de préstamo externo
   // CU-84 · Validando trazabilidad de devolución de préstamo externo
   @Post(':id/retorno')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   registrarRetorno(
     @Param('id') id: string,
     @Body() dto: RegistrarRetornoDto,

@@ -15,21 +15,21 @@ export class NotificacionesController {
 
   // CU-96 · Recibiendo notificaciones visuales en la campana del sistema
   @Get()
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   listarNoLeidas(@CurrentUser() actor: ActorJwt) {
     return this.notificacionesService.listarNoLeidas(actor);
   }
 
   // CU-96 · Recibiendo notificaciones visuales en la campana del sistema
   @Patch(':id/leer')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   marcarLeida(@Param('id') id: string, @CurrentUser() actor: ActorJwt) {
     return this.notificacionesService.marcarLeida(Number(id), actor);
   }
 
   // CU-96 · Recibiendo notificaciones visuales en la campana del sistema
   @Patch('leer-todas')
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   marcarTodasLeidas(@CurrentUser() actor: ActorJwt) {
     return this.notificacionesService.marcarTodasLeidas(actor);
   }

@@ -26,6 +26,7 @@ import { AlertasModule } from './alertas/alertas.module';
 import { NotificacionesModule } from './notificaciones/notificaciones.module';
 import { TomasInventarioModule } from './tomas-inventario/tomas-inventario.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
+import { TrabajadoresModule } from './trabajadores/trabajadores.module';
 
 @Module({
   imports: [
@@ -69,6 +70,7 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
     AlertasModule,
     NotificacionesModule,
     TomasInventarioModule,
+    TrabajadoresModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

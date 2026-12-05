@@ -56,14 +56,11 @@ export class OrdenesIngresoService {
   // CU-52 · Registrando orden de ingreso desde proveedor
   async create(
     dto: CreateOrdenIngresoDto,
-    actor: { id_usuario: number; id_empresa: number; esSuperusuario: boolean },
+    actor: { id_usuario: number; id_empresa: number },
   ): Promise<any> {
-    // Aislamiento: no-superusuario fuerza id_empresa_destino = su empresa
-    const idEmpresa = actor.esSuperusuario
-      ? dto.id_empresa_destino
-      : actor.id_empresa;
+    // Aislamiento: la empresa destinataria es siempre la del actor (sc-121)
+    const idEmpresa = actor.id_empresa;
 
-    // Solo el Superusuario indica la empresa destinataria; para el resto la fija el backend
     if (!idEmpresa) {
       throw new BadRequestException('La empresa destinataria es obligatoria.');
     }
@@ -209,7 +206,7 @@ export class OrdenesIngresoService {
 
   // CU-53 · Consultando órdenes de ingreso
   async findAll(
-    actor: { id_empresa: number; esSuperusuario: boolean },
+    actor: { id_empresa: number },
     filtros?: {
       buscar?: string;
       estado?: string;
@@ -217,21 +214,14 @@ export class OrdenesIngresoService {
       proveedor?: string;
       fecha_desde?: string;
       fecha_hasta?: string;
-      id_empresa?: number;
     },
   ): Promise<any[]> {
     const query = this.ordenRepository.createQueryBuilder('o');
 
-    // Aislamiento: el no-superusuario solo ve órdenes de su empresa
-    if (!actor.esSuperusuario) {
-      query.andWhere('o.id_empresa_destino = :empresa', {
-        empresa: actor.id_empresa,
-      });
-    } else if (filtros?.id_empresa) {
-      query.andWhere('o.id_empresa_destino = :empresaFiltro', {
-        empresaFiltro: filtros.id_empresa,
-      });
-    }
+    // Aislamiento: solo órdenes de la empresa del actor
+    query.andWhere('o.id_empresa_destino = :empresa', {
+      empresa: actor.id_empresa,
+    });
 
     // CU-53: filtro por estado (literales de orden_ingreso.estado)
     if (filtros?.estado) {
@@ -279,10 +269,7 @@ export class OrdenesIngresoService {
   }
 
   // CU-53 · Consultando órdenes de ingreso
-  async findOne(
-    idOrden: number,
-    actor: { id_empresa: number; esSuperusuario: boolean },
-  ): Promise<any> {
+  async findOne(idOrden: number, actor: { id_empresa: number }): Promise<any> {
     // CU-53: un id no numérico llegaría como NaN a la consulta y reventaría en Postgres (500)
     if (!Number.isInteger(idOrden) || idOrden < 1) {
       throw new BadRequestException(
@@ -297,7 +284,7 @@ export class OrdenesIngresoService {
   // Apoyo de CU-53, CU-54, CU-55, CU-56
   private async verificarPertenencia(
     idOrden: number,
-    actor: { id_empresa: number; esSuperusuario: boolean },
+    actor: { id_empresa: number },
   ): Promise<OrdenIngreso> {
     const orden = await this.ordenRepository.findOne({
       where: { id_orden: idOrden },
@@ -305,10 +292,7 @@ export class OrdenesIngresoService {
     if (!orden) {
       throw new NotFoundException('Orden de ingreso no encontrada');
     }
-    if (
-      !actor.esSuperusuario &&
-      orden.id_empresa_destino !== actor.id_empresa
-    ) {
+    if (orden.id_empresa_destino !== actor.id_empresa) {
       throw new NotFoundException('Orden de ingreso no encontrada');
     }
     return orden;
@@ -320,7 +304,7 @@ export class OrdenesIngresoService {
   async registrarRecepcion(
     idOrden: number,
     dto: RegistrarRecepcionDto,
-    actor: { id_usuario: number; id_empresa: number; esSuperusuario: boolean },
+    actor: { id_usuario: number; id_empresa: number },
   ): Promise<any> {
     // Mismo saneo del id que en el detalle: evita que un NaN llegue a la consulta
     if (!Number.isInteger(idOrden) || idOrden < 1) {

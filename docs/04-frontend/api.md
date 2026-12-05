@@ -30,6 +30,15 @@ Todas tipadas `<T>`. Nombre de endpoint backend en comentario:
   Store `src/lib/stores/feature-flags.ts` (`featureFlags`, `rutaDisponible`, `featureDeRuta`);
   ver `docs/05-backend/feature-flags.md`.
 
+### Trabajadores de la empresa (sc-119, flag `trabajadores`)
+- `getTrabajadores({buscar?, incluir_inactivos?})` → `GET /trabajadores`
+- `getTrabajador(id)` → `GET /trabajadores/:id` (con `equipos` y `consumibles`)
+- `crearTrabajador(data)` → `POST /trabajadores`; `editarTrabajador(id, data)` → `PATCH /trabajadores/:id`
+- `asignarEquiposTrabajador(id, {ids_unidades, observacion?})` → `POST /trabajadores/:id/equipos`
+- `devolverEquipoTrabajador(idUnidad, {id_bodega_destino, ubicacion_fisica?, observacion?})` → `POST /trabajadores/equipos/:idUnidad/devolver`
+- `asignarConsumibleTrabajador(id, {id_bodega, id_tipo_equipo, cantidad, observacion?})` → `POST /trabajadores/:id/consumibles`
+- `devolverConsumibleTrabajador(id, {...})` → `POST /trabajadores/:id/consumibles/devolver`
+
 ### Usuarios
 - `getUsers({activo?, buscar?, rol?})` → `GET /usuario` (CU-05)
 - `getUser(id)` → `GET /usuario/:id`
@@ -72,31 +81,30 @@ Todas tipadas `<T>`. Nombre de endpoint backend en comentario:
 - `getTransfers({estado?, id_empresa?, fecha_inicio?, fecha_fin?})` → `GET /transferencias` (CU-23)
 - `getTransferDetail(id)` → `GET /transferencias/:id` (CU-21)
 - `createTransfer(data)` → `POST /transferencias` (CU-20)
-- `approveTransfer(id)` → `PATCH /transferencias/:id/aprobar` (solo SUPERUSUARIO)
+- `approveTransfer(id)` → `PATCH /transferencias/:id/aprobar` (ADMIN de la empresa de destino, sc-121)
 - `rejectTransfer(id, {observaciones})` → `PATCH /transferencias/:id/rechazar` (CU-22)
 
 ### Bajas definitivas (CU-78)
 - `registrarBaja({id_unidad, motivo, descripcion_otro?})` → `POST /bajas`
-  (ADMIN/SUPERUSUARIO/ADMIN_BODEGA aplican la baja; TECNICO_TERRENO genera una solicitud)
+  (ADMIN/ADMIN_BODEGA aplican la baja; TECNICO_TERRENO genera una solicitud)
 - `getBajas({estado?})` → `GET /bajas`
-- `approveBaja(id)` → `POST /bajas/:id/aprobar` (ADMIN, SUPERUSUARIO)
-- `rejectBaja(id, {motivo_rechazo})` → `POST /bajas/:id/rechazar` (ADMIN, SUPERUSUARIO)
+- `approveBaja(id)` → `POST /bajas/:id/aprobar` (ADMIN)
+- `rejectBaja(id, {motivo_rechazo})` → `POST /bajas/:id/rechazar` (ADMIN)
 
 ### Donaciones (CU-80)
-- `getDonaciones()` → `GET /donaciones` (ADMIN, SUPERUSUARIO)
+- `getDonaciones()` → `GET /donaciones` (ADMIN)
 - `getUnidadesDonables()` → `GET /donaciones/candidatas` (unidades dadas de baja por donación)
 - `validarDatosDonacion({nombre_institucion, rut_institucion, fecha_donacion, numero_resolucion?})` → `POST /donaciones/validar` (comprobación previa a la baja; no registra nada)
 - `registrarDonacion({nombre_institucion, rut_institucion, fecha_donacion, numero_resolucion?, ids_unidades})` → `POST /donaciones`
 - `descargarPdfDonacion(id)` → `GET /donaciones/:id/pdf` vía `api.download` (el token va en el header)
 
 ### Préstamos externos (CU-81)
-- `getPrestamos({estado?, id_empresa?})` → `GET /prestamos` (CU-83: `id_empresa` solo lo aplica el backend para SUPERUSUARIO)
+- `getPrestamos({estado?, id_empresa?})` → `GET /prestamos` (CU-83: el backend siempre usa la empresa del actor, sc-121)
 - `getPrestamoDetalle(id)` → `GET /prestamos/:id`
-- `registrarPrestamo(data)` → `POST /prestamos` (ADMIN_BODEGA, ADMIN, SUPERUSUARIO)
+- `registrarPrestamo(data)` → `POST /prestamos` (ADMIN_BODEGA, ADMIN)
 - `registrarRetornoPrestamo(id, {fecha_retorno, observacion?, items})` → `POST /prestamos/:id/retorno` (CU-82)
 
 ### Dashboards
-- `getDashboard()` → `GET /empresas/dashboard` (consolidado, SUPERUSUARIO) (CU-15)
 - `getMyDashboard()` → `GET /empresas/mi-dashboard` (CU-16)
 - `getAlertasActivas()` → `GET /alertas` (CU-94) → `AlertaActiva[]` (`tipo`, `empresa`, `descripcion`, `fecha_hora`)
 
@@ -122,7 +130,7 @@ Todas tipadas `<T>`. Nombre de endpoint backend en comentario:
 - Métodos: `login(token, usuario)`, `logout()`, `setUser(usuario)`.
 - Derivados exportados: `isAuthenticated`, `userRoles`, `currentUser`, `hasRole(role)`.
 
-**Roles definidos (`RolNombre`):** `'SUPERUSUARIO' | 'ADMIN' | 'ADMIN_BODEGA' | 'TECNICO_TERRENO'`.
+**Roles definidos (`RolNombre`):** `'ADMIN' | 'ADMIN_BODEGA' | 'TECNICO_TERRENO'` (sc-121: sin `SUPERUSUARIO`).
 
 ## 4. Tipos — `src/lib/types/index.ts`
 

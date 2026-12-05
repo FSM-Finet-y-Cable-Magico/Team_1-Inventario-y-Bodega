@@ -10,7 +10,7 @@ service (patrón de `prestamos`/`companies`/`alertas`).
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| GET | `/api/notificaciones` | `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO` | Genera las pendientes (dedupe diario) y devuelve `{ contador, notificaciones }` de las **no leídas**. |
+| GET | `/api/notificaciones` | `ADMIN_BODEGA`, `ADMIN` | Genera las pendientes (dedupe diario) y devuelve `{ contador, notificaciones }` de las **no leídas**. |
 | PATCH | `/api/notificaciones/:id/leer` | idem | Marca una notificación como leída. 404 genérico si no existe o es de otra empresa. |
 | PATCH | `/api/notificaciones/leer-todas` | idem | Marca como leídas todas las no leídas visibles para el actor, en un solo `UPDATE`. |
 
@@ -39,9 +39,9 @@ conservar un historial de 30 días.
 **Generación (`generarPendientes`, privado):**
 1. Recorre **ambas empresas** (Finet y Cable Mágico), no solo la del actor que dispara el `GET` —
    así una notificación existe para cuando otro usuario abra su propia campana, sin depender de
-   que un Superusuario haya navegado antes. Para el préstamo vencido se usa un actor interno
-   `{ roles: ['SUPERUSUARIO'] }` (nunca expuesto al cliente) para traer los préstamos de ambas
-   empresas en una sola llamada a `PrestamosService.listar`.
+   quién haya navegado antes. Para el préstamo vencido se usa, por cada empresa, un actor interno
+   `{ id_empresa, roles: ['ADMIN'] }` (nunca expuesto al cliente) y se llama a
+   `PrestamosService.listar` una vez por empresa (sc-121: ya no hay actor SUPERUSUARIO).
 2. Por cada candidata calcula `clave_dedupe` y hace `findOne` por esa clave; si ya existe, la
    ignora. El `UNIQUE` de la columna es la garantía real (no una condición de carrera resuelta en
    memoria): si dos requests concurrentes generan la misma clave, el segundo `INSERT` fallaría por
@@ -79,8 +79,7 @@ de scheduler en el proyecto).
 
 - **Generación:** siempre evalúa ambas empresas (ver §2.1) — es responsabilidad del sistema, no
   del actor que casualmente dispara el `GET`.
-- **Listado y "marcar todas":** Superusuario ve/marca las de ambas empresas; Administrador y
-  Administrador de bodega, solo las de su `id_empresa`.
+- **Listado y "marcar todas":** cada usuario ve/marca solo las de su `id_empresa`.
 - **"Marcar una" (`:id/leer`):** si la notificación no existe o es de otra empresa, `404` genérico
   (`'Notificación no encontrada'`) — mismo criterio cross-empresa que el resto del sistema.
 

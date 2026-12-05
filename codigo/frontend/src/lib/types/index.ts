@@ -11,7 +11,7 @@ export interface Usuario {
 	fecha_creacion: string;
 	roles?: Rol[];
 	empresa?: Empresa | null;
-	// CU-05: nombre de empresa en el listado consolidado del Superusuario
+	// CU-05: nombre de empresa del usuario
 	empresa_nombre?: string | null;
 }
 
@@ -42,7 +42,7 @@ export interface Rol {
 	descripcion: string;
 }
 
-export type RolNombre = 'SUPERUSUARIO' | 'ADMIN' | 'ADMIN_BODEGA' | 'TECNICO_TERRENO';
+export type RolNombre = 'ADMIN' | 'ADMIN_BODEGA' | 'TECNICO_TERRENO';
 
 export interface LoginDto {
 	nombre_usuario: string;
@@ -96,7 +96,9 @@ export type EstadoUnidad =
 	| 'Instalado en cliente'
 	| 'En revisión'
 	| 'En préstamo externo'
-	| 'Dado de baja';
+	| 'Dado de baja'
+	// sc-119: equipo entregado a un trabajador de la empresa (flag 'trabajadores')
+	| 'Asignado a trabajador';
 
 // CU-48: ubicación externa de una unidad fuera de bodega, resuelta por el backend
 // según el estado (E1: campos_faltantes indica lo que no está registrado).
@@ -127,6 +129,21 @@ export type UbicacionExterna =
 				rut_receptor: string | null;
 				numero_prestamo: string | null;
 				motivo: string | null;
+			};
+			campos_faltantes: string[];
+	  }
+	| {
+			// sc-119: trabajador de la empresa que tiene el equipo
+			tipo: 'TRABAJADOR';
+			datos: {
+				id_trabajador: number | null;
+				nombre_completo: string | null;
+				rut: string | null;
+				telefono: string | null;
+				email: string | null;
+				direccion: string | null;
+				comuna: string | null;
+				tipo: string | null;
 			};
 			campos_faltantes: string[];
 	  };
@@ -539,6 +556,9 @@ export interface FiltrosProductividadTecnicos {
 // Respuesta de GET /transferencias (CU-23)
 export interface Transferencia {
 	id_transferencia: number;
+	// sc-121: aprueba/rechaza solo el ADMIN de la empresa de destino que no la solicitó
+	id_empresa_destino?: number;
+	id_usuario_registro?: number | null;
 	empresa_origen: string;
 	empresa_destino: string;
 	fecha: string | null;
@@ -551,6 +571,9 @@ export interface Transferencia {
 // CU-21: detalle completo al seleccionar una transferencia
 export interface TransferenciaDetalle {
 	id_transferencia: number;
+	// sc-121: aprueba/rechaza solo el ADMIN de la empresa de destino que no la solicitó
+	id_empresa_destino?: number;
+	id_usuario_registro?: number | null;
 	empresa_origen: string;
 	empresa_destino: string;
 	bodega_origen: string | null;
@@ -905,9 +928,52 @@ export interface TomaInventario extends TomaInventarioResumen {
 }
 
 // sc-118: feature flags por empresa (GET /api/feature-flags)
-export type FeatureName = 'usuarios' | 'jornada';
+export type FeatureName = 'usuarios' | 'jornada' | 'trabajadores';
 export type FeatureFlags = Record<FeatureName, boolean>;
 export interface FeatureFlagsEmpresa {
 	id_empresa: number | null;
 	flags: FeatureFlags;
+}
+
+// sc-119: trabajadores de la empresa (mismos datos que el alta de cliente CU-65)
+export interface Trabajador {
+	id_trabajador: number;
+	id_empresa: number;
+	rut: string;
+	nombre_completo: string;
+	direccion: string;
+	comuna: string | null;
+	telefono: string;
+	email: string | null;
+	tipo: string;
+	activo: boolean;
+	fecha_creacion: string;
+	equipos_asignados?: number;
+	consumibles_asignados?: number;
+}
+
+export interface TrabajadorDetalle extends Trabajador {
+	equipos: {
+		id_unidad: number;
+		numero_serie: string;
+		tipo_equipo: string | null;
+		modelo: string | null;
+		fecha_asignacion: string | null;
+	}[];
+	consumibles: {
+		id_tipo_equipo: number;
+		tipo_equipo: string;
+		unidad_medida: string | null;
+		cantidad: number;
+	}[];
+}
+
+export interface TrabajadorPayload {
+	rut?: string;
+	nombre_completo: string;
+	direccion: string;
+	comuna?: string;
+	telefono: string;
+	email?: string;
+	activo?: boolean;
 }

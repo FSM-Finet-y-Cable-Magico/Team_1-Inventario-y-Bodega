@@ -28,7 +28,7 @@ export class ProveedoresController {
 
   // CU-49 · Creando proveedor
   @Post()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   create(@Body() dto: CreateProveedorDto, @Req() req) {
     const actorId = req.user.id_usuario ?? req.user.sub;
     return this.proveedoresService.create(dto, actorId);
@@ -36,7 +36,7 @@ export class ProveedoresController {
 
   // CU-50 · Editando proveedor
   @Patch(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   update(@Param('id') id: string, @Body() body: any, @Req() req) {
     const actorId = req.user.id_usuario ?? req.user.sub;
     return this.proveedoresService.update(parseInt(id, 10), body, actorId);
@@ -44,7 +44,7 @@ export class ProveedoresController {
 
   // CU-51 · Consultando listado de proveedores
   @Get()
-  @Roles('ADMIN_BODEGA', 'ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN_BODEGA', 'ADMIN')
   findAll(@Query('buscar') buscar?: string, @Query('activa') activa?: string) {
     const activaFlag =
       activa === 'true' ? true : activa === 'false' ? false : undefined;
@@ -53,7 +53,7 @@ export class ProveedoresController {
 
   // CU-98 · Desactivando proveedor
   @Patch(':id/desactivar')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   desactivar(@Param('id', ParseIntPipe) id: number, @Req() req) {
     const actorId = req.user.id_usuario ?? req.user.sub;
     return this.proveedoresService.desactivar(id, actorId);
@@ -61,7 +61,7 @@ export class ProveedoresController {
 
   // CU-98 · Desactivando proveedor
   @Patch(':id/reactivar')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   reactivar(@Param('id', ParseIntPipe) id: number, @Req() req) {
     const actorId = req.user.id_usuario ?? req.user.sub;
     return this.proveedoresService.reactivar(id, actorId);

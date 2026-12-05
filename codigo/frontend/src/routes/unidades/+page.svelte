@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { featureFlags } from '$lib/stores/feature-flags';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getUnits, getCatalog, createUnit, getWarehouses, ingresarConsumible, updateConsumible } from '$lib/api/index';
@@ -40,20 +41,22 @@
 	const tipoSeleccionado = $derived(tipos.find((t) => t.id_tipo_equipo === createForm.id_tipo_equipo) ?? null);
 	const esConsumible = $derived(tipoSeleccionado?.requiereSerialNumber === false);
 	const roles = $derived($userRoles);
-	const puedeCrearUnidad = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
-	const puedeVerEnRevision = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const puedeCrearUnidad = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const puedeVerEnRevision = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 	// CU-71: la devolución desde cliente la registran los 4 roles
-	const puedeRegistrarDevolucion = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'].includes(r)));
-	const puedeEditarConsumible = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const puedeRegistrarDevolucion = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'].includes(r)));
+	const puedeEditarConsumible = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 	let createError = $state('');
 	let creating = $state(false);
 	let createSuccess = $state('');
 
 	// Deben coincidir exactamente (tildes incluidas) con los estados del backend
-	const estados = [
+	// sc-119: 'Asignado a trabajador' solo existe con el módulo de trabajadores activo
+	const estados = $derived([
 		'En bodega', 'Asignado a técnico', 'Instalado en cliente',
-		'En revisión', 'En préstamo externo', 'Dado de baja'
-	];
+		'En revisión', 'En préstamo externo', 'Dado de baja',
+		...($featureFlags?.trabajadores ? ['Asignado a trabajador'] : [])
+	]);
 
 	const estadoBadge: Record<string, string> = {
 		'En bodega': 'default',
@@ -61,7 +64,8 @@
 		'Instalado en cliente': 'success',
 		'En revisión': 'warning',
 		'En préstamo externo': 'info',
-		'Dado de baja': 'danger'
+		'Dado de baja': 'danger',
+		'Asignado a trabajador': 'info'
 	};
 
 	async function load() {

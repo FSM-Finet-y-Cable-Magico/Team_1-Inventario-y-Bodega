@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { getCatalog, getEmpresas, getUsers, getWarehouses, generarReporteGarantias, generarReporteMovimientos, generarReporteInventarioTecnicos, generarReporteConsumo, generarReporteEquiposInstalados, generarReporteProductividadTecnicos, exportarReportePdf, exportarReporteExcel } from '$lib/api/index';
-	import type { Bodega, Empresa, ReporteConsumoFila, ReporteGarantiaFila, ReporteInventarioTecnico, ReporteMovimientoFila, ReporteEquiposInstaladosFila, ReporteProductividadTecnicoFila, TipoEquipo, Usuario } from '$lib/types';
+	import { getCatalog, getUsers, getWarehouses, generarReporteGarantias, generarReporteMovimientos, generarReporteInventarioTecnicos, generarReporteConsumo, generarReporteEquiposInstalados, generarReporteProductividadTecnicos, exportarReportePdf, exportarReporteExcel } from '$lib/api/index';
+	import type { Bodega, ReporteConsumoFila, ReporteGarantiaFila, ReporteInventarioTecnico, ReporteMovimientoFila, ReporteEquiposInstaladosFila, ReporteProductividadTecnicoFila, TipoEquipo, Usuario } from '$lib/types';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -41,7 +41,6 @@
 	let filasGarantias = $state<ReporteGarantiaFila[]>([]);
 	let inventarioTecnicos = $state<ReporteInventarioTecnico[]>([]);
 	let filasConsumo = $state<ReporteConsumoFila[]>([]);
-	let empresas = $state<Empresa[]>([]);
 	let bodegas = $state<Bodega[]>([]);
 	let tipos = $state<TipoEquipo[]>([]);
 	let usuarios = $state<Usuario[]>([]);
@@ -146,7 +145,6 @@
 		}
 	}
 
-	const esSuperusuario = $derived($userRoles.includes('SUPERUSUARIO'));
 	const empresaActual = $derived($currentUser?.id_empresa);
 	const filteredBodegas = $derived(bodegas.filter((bodega) => !filters.id_empresa || String(bodega.id_empresa) === filters.id_empresa));
 	const filteredTipos = $derived(tipos.filter((tipo) => !filters.id_empresa || String(tipo.id_empresa) === filters.id_empresa));
@@ -255,7 +253,6 @@
 	}
 
 	async function loadFilters() {
-		try { empresas = esSuperusuario ? await getEmpresas() : []; } catch { empresas = []; }
 		try { bodegas = await getWarehouses(); } catch { bodegas = []; }
 		try { tipos = await getCatalog(); } catch { tipos = []; }
 		try { usuarios = await getUsers({ activo: true }); } catch { usuarios = []; }
@@ -363,40 +360,6 @@
 		usuarioBusqueda = usuario.nombre_completo;
 	}
 
-	function onEmpresaChange() {
-		if (!filteredBodegas.some((bodega) => String(bodega.id_bodega) === filters.id_bodega)) filters.id_bodega = '';
-		if (!filteredTipos.some((tipo) => String(tipo.id_tipo_equipo) === filters.id_tipo_equipo)) filters.id_tipo_equipo = '';
-	}
-
-	function onGarantiaEmpresaChange() {
-		if (garantiaFilters.id_tipo_equipo && !filteredGarantiaTipos.some((tipo) => String(tipo.id_tipo_equipo) === garantiaFilters.id_tipo_equipo)) {
-			garantiaFilters.id_tipo_equipo = '';
-		}
-	}
-
-	function onInventarioEmpresaChange() {
-		if (inventarioTecnicosFilters.id_usuario && !tecnicos.some((tecnico) => String(tecnico.id_empresa) === inventarioTecnicosFilters.id_empresa && String(tecnico.id_usuario) === inventarioTecnicosFilters.id_usuario)) {
-			inventarioTecnicosFilters.id_usuario = '';
-		}
-	}
-
-	function onConsumoEmpresaChange() {
-		if (consumoFilters.id_tipo_equipo && !filteredConsumoTipos.some((tipo) => String(tipo.id_tipo_equipo) === consumoFilters.id_tipo_equipo)) {
-			consumoFilters.id_tipo_equipo = '';
-		}
-	}
-
-	function onProductividadEmpresaChange() {
-		if (
-			productividadFilters.id_tecnico &&
-			!filteredProductividadTecnicos.some(
-				(t) => String(t.id_usuario) === productividadFilters.id_tecnico,
-			)
-		) {
-			productividadFilters.id_tecnico = '';
-		}
-	}
-
 	async function loadProductividadReport() {
 		errorProductividad = '';
 		const desde = productividadFilters.fecha_desde?.trim();
@@ -455,12 +418,6 @@
 		await loadInventarioTecnicosReport();
 		await loadConsumoReport();
 	});
-	$effect(() => { if (!esSuperusuario && filters.id_empresa) filters.id_empresa = ''; });
-	$effect(() => { if (!esSuperusuario && garantiaFilters.id_empresa) garantiaFilters.id_empresa = ''; });
-	$effect(() => { if (!esSuperusuario && inventarioTecnicosFilters.id_empresa) inventarioTecnicosFilters.id_empresa = ''; });
-	$effect(() => { if (!esSuperusuario && consumoFilters.id_empresa) consumoFilters.id_empresa = ''; });
-	$effect(() => { if (!esSuperusuario && equiposInstaladosFilters.id_empresa) equiposInstaladosFilters.id_empresa = ''; });
-	$effect(() => { if (!esSuperusuario && productividadFilters.id_empresa) productividadFilters.id_empresa = ''; });
 </script>
 
 <div class="max-w-7xl mx-auto">
@@ -522,7 +479,7 @@
 		>
 			Equipos por cliente
 		</button>
-		{#if $userRoles.includes('ADMIN') || esSuperusuario}
+		{#if $userRoles.includes('ADMIN')}
 			<button
 				type="button"
 				class="px-4 py-2 text-sm font-medium rounded-md transition-colors"
@@ -577,7 +534,6 @@
 
 		<div class="bg-white border border-border rounded-lg p-4 mb-6">
 			<div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-				{#if esSuperusuario}<div><label for="empresa-filter" class="block text-xs font-medium text-muted mb-1">Empresa</label><select id="empresa-filter" bind:value={filters.id_empresa} onchange={onEmpresaChange} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white"><option value="">Todas</option>{#each empresas as empresa}<option value={String(empresa.id)}>{empresa.nombre}</option>{/each}</select></div>{/if}
 				<div><label for="bodega-filter" class="block text-xs font-medium text-muted mb-1">Bodega</label><select id="bodega-filter" bind:value={filters.id_bodega} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white"><option value="">Todas</option>{#each filteredBodegas as bodega}<option value={String(bodega.id_bodega)}>{bodega.nombre}</option>{/each}</select></div>
 				<div><label for="tipo-filter" class="block text-xs font-medium text-muted mb-1">Tipo de equipo</label><select id="tipo-filter" bind:value={filters.id_tipo_equipo} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white"><option value="">Todos</option>{#each filteredTipos as tipo}<option value={String(tipo.id_tipo_equipo)}>{tipo.nombre}</option>{/each}</select></div>
 				<div><label for="movimiento-filter" class="block text-xs font-medium text-muted mb-1">Tipo de movimiento</label><select id="movimiento-filter" bind:value={filters.tipo_movimiento} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white"><option value="">Todos</option>{#each tiposMovimiento as tipo}<option value={tipo}>{tipo}</option>{/each}</select></div>
@@ -616,17 +572,6 @@
 
 		<div class="bg-white border border-border rounded-lg p-4 mb-6">
 			<div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-				{#if esSuperusuario}
-				<div>
-					<label for="garantia-empresa-filter" class="block text-xs font-medium text-muted mb-1">Empresa</label>
-					<select id="garantia-empresa-filter" bind:value={garantiaFilters.id_empresa} onchange={onGarantiaEmpresaChange} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white">
-						<option value="">Todas</option>
-						{#each empresas as empresa}
-							<option value={String(empresa.id)}>{empresa.nombre}</option>
-						{/each}
-					</select>
-				</div>
-				{/if}
 				<div>
 					<label for="garantia-tipo-filter" class="block text-xs font-medium text-muted mb-1">Tipo de equipo</label>
 					<select id="garantia-tipo-filter" bind:value={garantiaFilters.id_tipo_equipo} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white">
@@ -726,15 +671,6 @@
 
 		<div class="bg-white border border-border rounded-lg p-4 mb-6">
 			<div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-				{#if esSuperusuario}
-					<div>
-						<label for="inventario-tecnicos-empresa" class="block text-xs font-medium text-muted mb-1">Empresa</label>
-						<select id="inventario-tecnicos-empresa" bind:value={inventarioTecnicosFilters.id_empresa} onchange={onInventarioEmpresaChange} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white">
-							<option value="">Todas</option>
-							{#each empresas as empresa}<option value={String(empresa.id)}>{empresa.nombre}</option>{/each}
-						</select>
-					</div>
-				{/if}
 				<div>
 					<label for="inventario-tecnicos-tecnico" class="block text-xs font-medium text-muted mb-1">Técnico</label>
 					<select id="inventario-tecnicos-tecnico" bind:value={inventarioTecnicosFilters.id_usuario} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white">
@@ -802,15 +738,6 @@
 
 		<div class="bg-white border border-border rounded-lg p-4 mb-6">
 			<div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-				{#if esSuperusuario}
-					<div>
-						<label for="consumo-empresa-filter" class="block text-xs font-medium text-muted mb-1">Empresa</label>
-						<select id="consumo-empresa-filter" bind:value={consumoFilters.id_empresa} onchange={onConsumoEmpresaChange} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white">
-							<option value="">Todas</option>
-							{#each empresas as empresa}<option value={String(empresa.id)}>{empresa.nombre}</option>{/each}
-						</select>
-					</div>
-				{/if}
 				<div>
 					<label for="consumo-tipo-filter" class="block text-xs font-medium text-muted mb-1">Tipo de consumible</label>
 					<select id="consumo-tipo-filter" bind:value={consumoFilters.id_tipo_equipo} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white">
@@ -865,15 +792,6 @@
 
 		<div class="bg-white border border-border rounded-lg p-4 mb-6">
 			<div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-				{#if esSuperusuario}
-					<div>
-						<label for="eq-empresa-filter" class="block text-xs font-medium text-muted mb-1">Empresa</label>
-						<select id="eq-empresa-filter" bind:value={equiposInstaladosFilters.id_empresa} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white">
-							<option value="">Todas</option>
-							{#each empresas as empresa}<option value={String(empresa.id)}>{empresa.nombre}</option>{/each}
-						</select>
-					</div>
-				{/if}
 				<div>
 					<label for="eq-rut-filter" class="block text-xs font-medium text-muted mb-1">RUT del cliente</label>
 					<input id="eq-rut-filter" type="text" placeholder="XXXXXXXX-X" bind:value={equiposInstaladosFilters.rut} class="w-full px-3 py-2 border border-border rounded-md text-sm" />
@@ -952,15 +870,6 @@
 
 		<div class="bg-white border border-border rounded-lg p-4 mb-6">
 			<div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
-				{#if esSuperusuario}
-					<div>
-						<label for="prod-empresa-filter" class="block text-xs font-medium text-muted mb-1">Empresa</label>
-						<select id="prod-empresa-filter" bind:value={productividadFilters.id_empresa} onchange={onProductividadEmpresaChange} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white">
-							<option value="">Todas</option>
-							{#each empresas as empresa}<option value={String(empresa.id)}>{empresa.nombre}</option>{/each}
-						</select>
-					</div>
-				{/if}
 				<div>
 					<label for="prod-tecnico-filter" class="block text-xs font-medium text-muted mb-1">Técnico</label>
 					<select id="prod-tecnico-filter" bind:value={productividadFilters.id_tecnico} class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white">

@@ -3,8 +3,8 @@
 ## CU-85: reporte de stock actual
 
 - `GET /api/reportes/stock?id_empresa=&id_bodega=&id_tipo_equipo=`
-- Roles: `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO`.
-- Los filtros son opcionales. Un usuario que no sea superusuario queda limitado a su empresa; solicitar otra empresa responde `403`.
+- Roles: `ADMIN_BODEGA`, `ADMIN`.
+- Los filtros son opcionales. Cada usuario queda limitado a su empresa; solicitar otra empresa responde `403`.
 - El resultado contiene una fila por combinación de tipo de equipo y bodega, con los cuatro estados exactos, `total_activo`, `umbral_minimo` y `bajo_umbral`.
 - Para equipos serializados, el stock se obtiene contando `unidad_equipo` por estado y el total activo suma esos cuatro estados.
 - Para consumibles, `stock_consumible.cantidad_disponible` se muestra en `en_bodega`; el umbral proviene de `umbral_minimo` y el total activo es esa cantidad.
@@ -15,12 +15,12 @@
 ## CU-87: reporte de equipos instalados por cliente
 
 - `GET /api/reportes/equipos-instalados?rut=&nombre=&numero_serie=&id_empresa=`
-- Roles: `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO`.
+- Roles: `ADMIN_BODEGA`, `ADMIN`.
 - Requiere al menos un criterio de búsqueda (`rut`, `nombre` o `numero_serie`). De lo contrario responde `400 Bad Request`.
 - Si se ingresa `rut`, debe cumplir formato `XXXXXXXX-X` (o responder `400`).
 - Si se ingresa `nombre`, debe tener al menos 3 caracteres (o responder `400`). La búsqueda es insensible a mayúsculas y tildes (`normalizeText`).
 - Si se ingresa `numero_serie`, la búsqueda es exacta.
-- Los usuarios no superusuario quedan limitados a su empresa (`actor.id_empresa`); solicitar otra empresa responde `403 Forbidden`.
+- Los usuarios quedan limitados a su empresa (`actor.id_empresa`); solicitar otra empresa responde `403 Forbidden`.
 - Consulta e integra clientes mediante `ClientesG3Service` hacia el sistema comercial externo G3 (`GET /clientes/rut/{rut}` o `GET /clientes?busqueda=`), con fallback transparente a datos persistidos localmente en `unidad_equipo` si la API externa no está disponible.
 - Filtra unidades con estado `'Instalado en cliente'`.
 - Respuesta: array de objetos con las 8 columnas requeridas:
@@ -38,9 +38,9 @@
 ## CU-89: reporte de inventario actual de técnicos
 
 - `GET /api/reportes/tecnicos/inventario?id_empresa=&id_usuario=`
-- Roles: `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO`.
+- Roles: `ADMIN_BODEGA`, `ADMIN`.
 - El filtro `id_usuario` es opcional; vacío devuelve todos los técnicos activos con rol `TECNICO_TERRENO`.
-- Los usuarios no superusuario quedan limitados a su empresa; solicitar otra empresa responde `403`.
+- Los usuarios quedan limitados a su empresa; solicitar otra empresa responde `403`.
 - Los equipos individualizables se leen desde `unidad_equipo` en estado `Asignado a técnico`.
 - `fecha_asignacion` usa la última transición a `Asignado a técnico` en `historial_estado_equipo` para ese técnico; si no existe historial, se entrega `null`.
 - Los consumibles se leen desde `inventario_personal_tecnico`, solo con saldo positivo y tipos no serializados; la unidad proviene de `tipo_equipo.unidad_medida`.
@@ -51,7 +51,7 @@
 ## CU-91: reporte de consumo de consumibles
 
 - `GET /api/reportes/consumo?id_empresa=&id_tipo_equipo=&fecha_desde=&fecha_hasta=`
-- Roles: `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO`; el aislamiento sigue el patrón de CU-85.
+- Roles: `ADMIN_BODEGA`, `ADMIN`; el aislamiento sigue el patrón de CU-85.
 - El rango de fechas admite como máximo 365 días y reutiliza `El rango de fechas no puede superar los 365 días.`.
 - Los ingresos se leen de `orden_ingreso_detalle` y sus órdenes de ingreso cuando las tablas de CU-52/54 están desplegadas.
 - Las entregas se leen de `salida_detalle` + `salida_bodega`, solo para consumibles y dentro del rango.
@@ -64,9 +64,9 @@
 ## CU-90: reporte de productividad de técnicos
 
 - `GET /api/reportes/tecnicos/productividad?id_empresa=&id_tecnico=&fecha_desde=&fecha_hasta=`
-- Roles: `ADMIN`, `SUPERUSUARIO`.
+- Roles: `ADMIN`.
 - Filtros:
-  - `id_empresa`: opcional para superusuario; los administradores no superusuario quedan restringidos a su propia empresa (`actor.id_empresa`). Solicitar otra empresa responde `403 Forbidden`.
+  - `id_empresa`: opcional; todos los usuarios quedan restringidos a su propia empresa (`actor.id_empresa`). Solicitar otra empresa responde `403 Forbidden`.
   - `id_tecnico`: opcional; si se omite, calcula la productividad de todos los técnicos activos (`TECNICO_TERRENO`) de la empresa.
   - `fecha_desde` y `fecha_hasta`: obligatorios en formato `YYYY-MM-DD`. La fecha de inicio debe ser anterior o igual a la de fin.
   - Validación de rango (E1): el rango entre fechas no puede superar los 90 días. Si supera 90 días (e.g. 91 días), responde `400 Bad Request` con el mensaje exacto: `El rango de fechas para este reporte no puede superar los 90 días.`.
@@ -90,9 +90,9 @@
 ## CU-92: exportación de reportes a Excel
 
 - `GET /api/reportes/exportar/excel?tipo=&...` y `GET /api/reportes/:tipo/exportar/excel?...`
-- Roles: `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO`.
-  - *Nota*: Para el reporte de `productividad` (CU-90), solo se autoriza a `ADMIN` y `SUPERUSUARIO`. `ADMIN_BODEGA` recibe `403 Forbidden`.
-  - Los usuarios no superusuario quedan restringidos a su empresa (`actor.id_empresa`).
+- Roles: `ADMIN_BODEGA`, `ADMIN`.
+  - *Nota*: Para el reporte de `productividad` (CU-90), solo se autoriza a `ADMIN`. `ADMIN_BODEGA` recibe `403 Forbidden`.
+  - Los usuarios quedan restringidos a su empresa (`actor.id_empresa`).
 - Tipos de reporte soportados:
   - `stock`: Reporte de stock actual (CU-85). Columnas: Tipo de equipo, Categoría, Requiere NS, Bodega, Empresa, En bodega, Asignado a técnico, Instalado en cliente, En revisión, Total activo, Umbral mínimo, Bajo umbral.
   - `movimientos`: Reporte de movimientos de inventario (CU-86). Columnas: ID, Fecha, Tipo movimiento, Tipo equipo, Cantidad, Origen, Destino, Usuario, Observación.
@@ -121,7 +121,7 @@
 - `GET /api/reportes/exportar/:tipo/pdf` con los **mismos filtros** que el reporte en pantalla.
   `tipo` es uno de `stock`, `movimientos`, `garantias`, `tecnicos-inventario`, `consumo`; otro
   valor responde `400` con la lista de los válidos.
-- Roles: `ADMIN_BODEGA`, `ADMIN`, `SUPERUSUARIO`. Responde `application/pdf` con
+- Roles: `ADMIN_BODEGA`, `ADMIN`. Responde `application/pdf` con
   `Content-Disposition: attachment; filename="reporte-<tipo>-AAAAMMDD.pdf"`.
 - **No se duplican las consultas:** `ExportacionService` llama al método del reporte que ya existe
   (CU-85, CU-86, CU-88, CU-89, CU-91) con el mismo actor, así que el aislamiento por empresa y las

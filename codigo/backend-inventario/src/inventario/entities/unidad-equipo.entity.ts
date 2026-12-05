@@ -60,6 +60,10 @@ export class UnidadEquipo {
   @Column({ type: 'integer', name: 'id_tecnico_asignado', nullable: true })
   idTecnicoAsignado?: number | null;
 
+  // sc-119: trabajador de la empresa que tiene la unidad (estado 'Asignado a trabajador')
+  @Column({ type: 'integer', name: 'id_trabajador_asignado', nullable: true })
+  idTrabajadorAsignado?: number | null;
+
   @Column({
     type: 'varchar',
     length: 17,

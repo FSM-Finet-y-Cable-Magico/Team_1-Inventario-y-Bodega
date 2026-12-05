@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { SalidasService } from './salidas.service';
 import { InventarioPersonalService } from './inventario-personal.service';
@@ -34,7 +26,7 @@ export class SalidasController {
   // CU-57 · Registrando salida de equipos de bodega a técnico
   // CU-60 · Registrando salida de consumibles de bodega a técnico
   @Post()
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   async registrarSalida(
     @Body() dto: CrearSalidaDto,
     @CurrentUser() actor: any,
@@ -44,10 +36,9 @@ export class SalidasController {
 
   // CU-57 · Registrando salida de equipos de bodega a técnico
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   async listarSalidas(@CurrentUser() actor: any) {
-    const esSuperusuario = (actor.roles ?? []).includes('SUPERUSUARIO');
-    return this.salidasService.listarSalidas(actor.id_empresa, esSuperusuario);
+    return this.salidasService.listarSalidas(actor.id_empresa);
   }
 }
 
@@ -62,7 +53,7 @@ export class TecnicosController {
   // CU-61: jornada del técnico autenticado (trabajos del día desde G3 +
   // inventario personal de CU-58). Sin trabajos → 200 con lista vacía.
   @Get('me/jornada')
-  @Roles('TECNICO_TERRENO', 'ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('TECNICO_TERRENO', 'ADMIN', 'ADMIN_BODEGA')
   // sc-118: pantalla /jornada (módulo Terreno), apagable por empresa
   @Feature('jornada')
   async obtenerJornada(@CurrentUser() actor: any) {
@@ -70,22 +61,16 @@ export class TecnicosController {
   }
 
   @Get(':id/inventario')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   async consultarInventarioPersonal(
     @Param('id') id: string,
-    @Query('empresa') empresa: string,
     @CurrentUser() actor: any,
   ) {
-    // El superusuario puede consultar técnicos de otra empresa; los demás, solo de su contexto
-    const roles: string[] = actor.roles ?? [];
+    // Solo técnicos de la empresa del actor (sc-121: ya no se consulta otra empresa)
     const idTecnico = parseInt(id, 10);
-    const idEmpresa =
-      roles.includes('SUPERUSUARIO') && empresa
-        ? parseInt(empresa, 10)
-        : actor.id_empresa;
     return this.inventarioPersonalService.consultar(
       idTecnico,
-      idEmpresa,
+      actor.id_empresa,
       actor,
     );
   }

@@ -10,7 +10,7 @@
 	import { X } from '@lucide/svelte';
 
 	const roles = $derived($userRoles);
-	const puedeRegistrar = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	const puedeRegistrar = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 
 	let tecnicos = $state<Usuario[]>([]);
 	let warehouses = $state<Bodega[]>([]);

@@ -31,9 +31,9 @@ Restricción UNIQUE en `(id_proveedor, id_tipo_equipo)`.
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| `POST` | `/api/proveedores` | ADMIN, SUPERUSUARIO | CU-49: crear proveedor |
-| `PATCH` | `/api/proveedores/:id` | ADMIN, SUPERUSUARIO | CU-50: editar proveedor |
-| `GET` | `/api/proveedores` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-51: listado (filtros: `buscar`, `activa`) |
+| `POST` | `/api/proveedores` | ADMIN | CU-49: crear proveedor |
+| `PATCH` | `/api/proveedores/:id` | ADMIN | CU-50: editar proveedor |
+| `GET` | `/api/proveedores` | ADMIN_BODEGA, ADMIN | CU-51: listado (filtros: `buscar`, `activa`) |
 
 ## Validación de RUT (módulo 11)
 

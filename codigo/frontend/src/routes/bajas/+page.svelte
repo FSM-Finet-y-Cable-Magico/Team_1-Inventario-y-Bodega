@@ -22,8 +22,8 @@
 	let roles = $state<string[]>([]);
 	userRoles.subscribe((r) => (roles = r));
 
-	// CU-78: solo Administrador y Superusuario resuelven las solicitudes
-	const puedeResolver = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN'].includes(r)));
+	// CU-78: solo el Administrador resuelve las solicitudes
+	const puedeResolver = $derived(roles.some((r) => ['ADMIN'].includes(r)));
 
 	let filtroEstado = $state('Pendiente de aprobación');
 
@@ -331,7 +331,7 @@
 									{/if}
 								</td>
 								<td class="px-4 py-3">
-									<!-- CU-78: aprobar/rechazar solo para Administrador y Superusuario -->
+									<!-- CU-78: aprobar/rechazar solo para Administrador -->
 									{#if puedeResolver && s.estado === 'Pendiente de aprobación'}
 										<div class="flex items-center gap-2">
 											<button onclick={() => pedirConfirmacion(s)} disabled={procesando}

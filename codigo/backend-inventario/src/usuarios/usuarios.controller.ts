@@ -30,7 +30,7 @@ export class UsuariosController {
 
   // CU-04 · Creando cuenta de usuario
   @Post()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   @Feature('usuarios')
   create(@Body() createUsuarioDto: CreateUsuarioDto, @Req() req) {
     return this.usuariosService.create(createUsuarioDto, req.user);
@@ -40,7 +40,7 @@ export class UsuariosController {
   // sc-118: SIN @Feature('usuarios'): bodegas, salidas (selección de técnico) y
   // reportes usan este listado aunque el panel de usuarios esté desactivado.
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   findAll(
     @Query('activo') activo: string,
     @Query('buscar') buscar: string,
@@ -51,24 +51,20 @@ export class UsuariosController {
     if (activo !== undefined) filtros.activo = activo === 'true';
     if (buscar) filtros.buscar = buscar;
     if (rol) filtros.rol = rol;
-    return this.usuariosService.findAll(
-      filtros,
-      req.user.id_empresa,
-      req.user.roles ?? [],
-    );
+    return this.usuariosService.findAll(filtros, req.user.id_empresa);
   }
 
   // CU-06 · Editando cuenta de usuario
   @Get(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   @Feature('usuarios')
-  findOne(@Param('id') id: string) {
-    return this.usuariosService.findOne(+id);
+  findOne(@Param('id') id: string, @Req() req) {
+    return this.usuariosService.findOne(+id, req.user.id_empresa);
   }
 
   // CU-06 · Editando cuenta de usuario
   @Patch(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   @Feature('usuarios')
   update(
     @Param('id') id: string,
@@ -80,19 +76,19 @@ export class UsuariosController {
       +id,
       updateUsuarioDto,
       req.user.id_usuario,
-      req.user.roles ?? [],
+      req.user.id_empresa,
     );
   }
 
   // CU-07 · Desactivando cuenta de usuario
   @Delete(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   @Feature('usuarios')
   remove(@Param('id') id: string, @Req() req) {
     return this.usuariosService.remove(
       +id,
       req.user.id_usuario,
-      req.user.roles ?? [],
+      req.user.id_empresa,
     );
   }
 }

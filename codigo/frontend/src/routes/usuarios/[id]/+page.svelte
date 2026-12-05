@@ -30,8 +30,6 @@
 
 	// CU-07 Excepción 1: no se puede desactivar la cuenta propia
 	const esCuentaPropia = $derived(usuario?.id_usuario === $currentUser?.id_usuario);
-	// Solo el Superusuario puede cambiar la empresa de un usuario
-	const esSuperusuario = $derived($userRoles.includes('SUPERUSUARIO'));
 
 	async function load() {
 		loading = true;
@@ -176,18 +174,16 @@
 						title="2-80 caracteres, solo letras, espacios y tildes" />
 				</FormField>
 
-				<!-- CU-06: empresa del usuario; solo el Superusuario puede cambiarla -->
+				<!-- CU-06: empresa del usuario (no se cambia, sc-121) -->
 				<FormField label="Empresa" name="emp">
-					<select id="emp" bind:value={editForm.id_empresa} disabled={!esSuperusuario}
+					<select id="emp" bind:value={editForm.id_empresa} disabled
 						class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white disabled:bg-surface-alt disabled:text-muted">
 						<option value={null}>Sin empresa asignada</option>
 						{#each empresas as emp}
 							<option value={emp.id}>{emp.nombre}</option>
 						{/each}
 					</select>
-					{#if !esSuperusuario}
-						<p class="text-xs text-muted mt-1">Solo un Superusuario puede cambiar la empresa.</p>
-					{/if}
+					<p class="text-xs text-muted mt-1">La empresa de un usuario no se puede cambiar.</p>
 				</FormField>
 
 				<FormField label="Estado" name="st">

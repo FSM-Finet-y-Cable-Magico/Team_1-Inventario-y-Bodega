@@ -20,7 +20,7 @@
 3. **Seguridad de roles:** el frontend solo *oculta* botones/menús según `userRoles`; el backend
    es quien realmente valida. No confíes en el front para seguridad.
 4. **Los estados literalales deben coincidir exacto con el backend** (p. ej.
-   `'En bodega'`, `'Asignado a técnico'`). Ver `src/lib/types/index.ts` → `EstadoUnidad`.
+   `'En bodega'`, `'Asignado a técnico'`; sc-119 suma `'Asignado a trabajador'`). Ver `src/lib/types/index.ts` → `EstadoUnidad`.
 5. **El diseño actual es definitivo.** Pantallas nuevas = mismos patrones (ver `04-frontend/diseno.md`).
 6. **Cada página tiene:**
    - Cabecera con `h1` + botones de acción.

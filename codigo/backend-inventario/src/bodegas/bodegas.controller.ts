@@ -32,14 +32,12 @@ export class BodegasController {
 
   // CU-41 · Creando bodega
   @Post()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   create(@Body() dto: CreateBodegaDto, @Req() req) {
     const actorId = req.user.id_usuario ?? req.user.sub;
-    // CU-17/CU-41: la bodega pertenece a la empresa del actor;
-    // solo un Superusuario puede crearla en otra empresa
-    const isSuperuser = req.user.roles?.includes('SUPERUSUARIO');
-    const idEmpresa =
-      isSuperuser && dto.id_empresa ? dto.id_empresa : req.user.id_empresa;
+    // CU-17/CU-41: la bodega pertenece siempre a la empresa del actor
+    // (sc-121: sin SUPERUSUARIO nadie la crea en otra empresa)
+    const idEmpresa = req.user.id_empresa;
     return this.bodegasService.create(
       { ...dto, id_empresa: idEmpresa },
       actorId,
@@ -48,38 +46,25 @@ export class BodegasController {
 
   // CU-42 · Editando bodega
   @Patch(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   update(@Param('id') id: string, @Body() dto: UpdateBodegaDto, @Req() req) {
     const actorId = req.user.id_usuario ?? req.user.sub;
     // CU-18: solo se editan bodegas de la propia empresa
-    const isSuperuser = req.user.roles?.includes('SUPERUSUARIO');
-    return this.bodegasService.update(
-      +id,
-      dto,
-      actorId,
-      req.user.id_empresa,
-      isSuperuser,
-    );
+    return this.bodegasService.update(+id, dto, actorId, req.user.id_empresa);
   }
 
   // CU-43 · Desactivando bodega
   @Delete(':id/desactivar')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   deactivate(@Param('id') id: string, @Req() req) {
     const actorId = req.user.id_usuario ?? req.user.sub;
     // CU-19: solo se desactivan bodegas de la propia empresa
-    const isSuperuser = req.user.roles?.includes('SUPERUSUARIO');
-    return this.bodegasService.deactivate(
-      +id,
-      actorId,
-      req.user.id_empresa,
-      isSuperuser,
-    );
+    return this.bodegasService.deactivate(+id, actorId, req.user.id_empresa);
   }
 
   // CU-44 · Consultando listado de bodegas
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   findAll(
     @Query('activa') activa: string,
     @Query('activo') activo: string,
@@ -87,57 +72,43 @@ export class BodegasController {
     @Req() req,
   ) {
     const userEmpresaId = req.user.id_empresa ?? 1;
-    const isSuperuser = req.user.roles?.includes('SUPERUSUARIO');
     const valor = activa ?? activo;
     const parseActiva =
       valor === 'true' ? true : valor === 'false' ? false : undefined;
     return this.bodegasService.findAll(
       { activa: parseActiva, nombre },
       userEmpresaId,
-      isSuperuser,
     );
   }
 
   // CU-44 · Consultando listado de bodegas
   @Get('empresa/:idEmpresa')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   findActivasByEmpresa(@Param('idEmpresa') idEmpresa: string) {
     return this.bodegasService.findActivasByEmpresa(+idEmpresa);
   }
 
   // CU-44 · Consultando listado de bodegas
   @Get(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   findOne(@Param('id') id: string, @Req() req) {
     const userEmpresaId = req.user.id_empresa ?? 1;
-    const isSuperuser = req.user.roles?.includes('SUPERUSUARIO');
     const actorId = req.user.id_usuario ?? req.user.sub;
-    return this.bodegasService.findOne(
-      +id,
-      userEmpresaId,
-      isSuperuser,
-      actorId,
-    );
+    return this.bodegasService.findOne(+id, userEmpresaId, actorId);
   }
 
   // CU-45 · Consultando stock de bodega
   @Get(':id/stock')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   getStock(@Param('id') id: string, @Req() req) {
     const userEmpresaId = req.user.id_empresa ?? 1;
-    const isSuperuser = req.user.roles?.includes('SUPERUSUARIO');
     const actorId = req.user.id_usuario ?? req.user.sub;
-    return this.bodegasService.getStock(
-      +id,
-      userEmpresaId,
-      isSuperuser,
-      actorId,
-    );
+    return this.bodegasService.getStock(+id, userEmpresaId, actorId);
   }
 
   // CU-46 · Configurando umbral de stock mínimo
   @Post(':id/umbral')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   configurarUmbral(
     @Param('id') id: string,
     @Body() dto: ConfigurarUmbralDto,
@@ -145,13 +116,11 @@ export class BodegasController {
   ) {
     const actorId = req.user.id_usuario ?? req.user.sub;
     // CU-18: el umbral solo se configura en bodegas de la propia empresa
-    const isSuperuser = req.user.roles?.includes('SUPERUSUARIO');
     return this.bodegasService.configurarUmbral(
       +id,
       dto,
       actorId,
       req.user.id_empresa,
-      isSuperuser,
     );
   }
 }

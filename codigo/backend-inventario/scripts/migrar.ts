@@ -366,6 +366,34 @@ const SENTENCIAS = [
   `ALTER TABLE unidad_equipo ADD COLUMN IF NOT EXISTS srv varchar(20)`,
   // CU-48: RUT del usuario para la ubicación externa de equipos asignados.
   `ALTER TABLE usuario ADD COLUMN IF NOT EXISTS rut varchar(12)`,
+  // sc-119: trabajadores de la empresa (tabla propia de Inventario; mismos
+  // datos que el alta de cliente CU-65) y su saldo de consumibles.
+  `CREATE TABLE IF NOT EXISTS trabajador_empresa (
+    id_trabajador        SERIAL PRIMARY KEY,
+    id_empresa           INTEGER NOT NULL REFERENCES empresa(id_empresa),
+    rut                  VARCHAR(12) NOT NULL,
+    nombre_completo      VARCHAR(80) NOT NULL,
+    direccion            VARCHAR(100) NOT NULL,
+    comuna               VARCHAR(60),
+    telefono             VARCHAR(16) NOT NULL,
+    email                VARCHAR(120),
+    tipo                 VARCHAR(30) NOT NULL DEFAULT 'Trabajador de la empresa',
+    activo               BOOLEAN NOT NULL DEFAULT true,
+    id_usuario_registro  INTEGER REFERENCES usuario(id_usuario),
+    fecha_creacion       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    fecha_actualizacion  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_trabajador_empresa_rut UNIQUE (id_empresa, rut)
+  )`,
+  `CREATE TABLE IF NOT EXISTS inventario_trabajador (
+    id_inventario        SERIAL PRIMARY KEY,
+    id_trabajador        INTEGER NOT NULL REFERENCES trabajador_empresa(id_trabajador),
+    id_tipo_equipo       INTEGER NOT NULL REFERENCES tipo_equipo(id_tipo_equipo),
+    cantidad             NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (cantidad >= 0),
+    fecha_actualizacion  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_inventario_trabajador_tipo UNIQUE (id_trabajador, id_tipo_equipo)
+  )`,
+  // sc-119: trabajador que tiene la unidad (estado 'Asignado a trabajador')
+  `ALTER TABLE unidad_equipo ADD COLUMN IF NOT EXISTS id_trabajador_asignado integer`,
 ];
 
 // CU-78/CU-80/CU-81: tablas de bajas, donaciones y detalle de préstamos externos.
@@ -527,6 +555,13 @@ const RELACIONES_FISICAS: [string, string, string, string][] = [
   ['asignacion_equipo_servicio', 'id_empresa', 'empresa', 'id_empresa'],
   ['cierre_reparacion', 'id_empresa', 'empresa', 'id_empresa'],
   ['cierre_reparacion', 'id_cierre', 'integracion_cierre', 'id_cierre'],
+  // sc-119
+  [
+    'unidad_equipo',
+    'id_trabajador_asignado',
+    'trabajador_empresa',
+    'id_trabajador',
+  ],
 ];
 
 async function agregarRelaciones(ds: DataSource): Promise<void> {

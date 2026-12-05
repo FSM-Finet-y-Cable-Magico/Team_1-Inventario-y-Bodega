@@ -78,11 +78,10 @@ export class BodegasService {
   private async verificarPertenencia(
     bodega: Bodega,
     userEmpresaId: number,
-    isSuperuser: boolean,
     actorId: number,
     operacion: string,
   ): Promise<void> {
-    if (isSuperuser || bodega.id_empresa === userEmpresaId) return;
+    if (bodega.id_empresa === userEmpresaId) return;
 
     if (actorId) {
       await this.auditoriaService.create({
@@ -107,7 +106,6 @@ export class BodegasService {
     dto: UpdateBodegaDto,
     actorId: number,
     userEmpresaId: number,
-    isSuperuser: boolean,
   ): Promise<Bodega> {
     const bodega = await this.bodegaRepository.findOne({
       where: { id_bodega: id },
@@ -116,7 +114,6 @@ export class BodegasService {
     await this.verificarPertenencia(
       bodega,
       userEmpresaId,
-      isSuperuser,
       actorId,
       'MODIFICAR',
     );
@@ -161,7 +158,6 @@ export class BodegasService {
     id: number,
     actorId: number,
     userEmpresaId: number,
-    isSuperuser: boolean,
   ): Promise<Bodega> {
     const bodega = await this.bodegaRepository.findOne({
       where: { id_bodega: id },
@@ -170,7 +166,6 @@ export class BodegasService {
     await this.verificarPertenencia(
       bodega,
       userEmpresaId,
-      isSuperuser,
       actorId,
       'DESACTIVAR',
     );
@@ -208,13 +203,10 @@ export class BodegasService {
   async findAll(
     filtros: { activa?: boolean; nombre?: string },
     userEmpresaId: number,
-    isSuperuser: boolean,
   ): Promise<any[]> {
     const query = this.bodegaRepository.createQueryBuilder('bodega');
 
-    if (!isSuperuser) {
-      query.andWhere('bodega.id_empresa = :userEmpresaId', { userEmpresaId });
-    }
+    query.andWhere('bodega.id_empresa = :userEmpresaId', { userEmpresaId });
 
     if (filtros.activa !== undefined) {
       query.andWhere('bodega.activa = :activa', { activa: filtros.activa });
@@ -275,7 +267,10 @@ export class BodegasService {
       );
       // CU-79 (B): las unidades dadas de baja quedan fuera del stock activo
       const countUnidades = await this.unidadEquipoRepository.count({
-        where: { id_bodega_actual: b.id_bodega, estado: Not(ESTADO_DADO_DE_BAJA) },
+        where: {
+          id_bodega_actual: b.id_bodega,
+          estado: Not(ESTADO_DADO_DE_BAJA),
+        },
       });
 
       const idResponsable =
@@ -314,7 +309,6 @@ export class BodegasService {
   async findOne(
     id: number,
     userEmpresaId: number,
-    isSuperuser: boolean,
     actorId?: number,
   ): Promise<Bodega> {
     const bodega = await this.bodegaRepository.findOne({
@@ -324,7 +318,6 @@ export class BodegasService {
     await this.verificarPertenencia(
       bodega,
       userEmpresaId,
-      isSuperuser,
       actorId ?? 0,
       'CONSULTAR',
     );
@@ -336,7 +329,6 @@ export class BodegasService {
   async getStock(
     id: number,
     userEmpresaId: number,
-    isSuperuser: boolean,
     actorId?: number,
   ): Promise<any> {
     const bodega = await this.bodegaRepository.findOne({
@@ -346,7 +338,6 @@ export class BodegasService {
     await this.verificarPertenencia(
       bodega,
       userEmpresaId,
-      isSuperuser,
       actorId ?? 0,
       'CONSULTAR_STOCK',
     );
@@ -439,7 +430,6 @@ export class BodegasService {
     dto: ConfigurarUmbralDto,
     actorId: number,
     userEmpresaId: number,
-    isSuperuser: boolean,
   ): Promise<any> {
     const bodega = await this.bodegaRepository.findOne({
       where: { id_bodega: id },
@@ -448,7 +438,6 @@ export class BodegasService {
     await this.verificarPertenencia(
       bodega,
       userEmpresaId,
-      isSuperuser,
       actorId,
       'CONFIGURAR_UMBRAL',
     );

@@ -5,29 +5,28 @@
 ## 1. Endpoints
 
 Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`. **No usa `CompanyIsolationGuard`**:
-el aislamiento se hace manualmente en el service con `isSuperuser` y `verificarPertenencia`.
+el aislamiento se hace manualmente en el service con la empresa del actor y `verificarPertenencia`.
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| POST | `/api/bodegas` | `ADMIN`, `SUPERUSUARIO` | CU-17/CU-41: crear bodega (con responsable). |
-| PATCH | `/api/bodegas/:id` | `ADMIN`, `SUPERUSUARIO` | CU-18/CU-42: editar bodega. |
-| DELETE | `/api/bodegas/:id/desactivar` | `ADMIN`, `SUPERUSUARIO` | CU-19: desactivar bodega. |
+| POST | `/api/bodegas` | `ADMIN` | CU-17/CU-41: crear bodega (con responsable). |
+| PATCH | `/api/bodegas/:id` | `ADMIN` | CU-18/CU-42: editar bodega. |
+| DELETE | `/api/bodegas/:id/desactivar` | `ADMIN` | CU-19: desactivar bodega. |
 | GET | `/api/bodegas` | los 4 roles | CU-44: listar con filtros `activa`/`activo` y `nombre`. |
-| GET | `/api/bodegas/empresa/:idEmpresa` | `ADMIN`, `SUPERUSUARIO` | CU-20: bodegas activas de una empresa (para destino de transferencia). |
+| GET | `/api/bodegas/empresa/:idEmpresa` | `ADMIN` | CU-20: bodegas activas de una empresa (para destino de transferencia). |
 | GET | `/api/bodegas/:id` | los 4 roles | Detalle. |
 | GET | `/api/bodegas/:id/stock` | los 4 roles | CU-45: stock de la bodega (por tipo/estado). |
-| POST | `/api/bodegas/:id/umbral` | `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA` | CU-46: configurar umbral mínimo. |
+| POST | `/api/bodegas/:id/umbral` | `ADMIN`, `ADMIN_BODEGA` | CU-46: configurar umbral mínimo. |
 
 ## 2. Lógica del service (`bodegas.service.ts`)
 
-### `verificarPertenencia(bodega, userEmpresaId, esSuperusuario)` — mecanismo central
-- Si no es superusuario y `bodega.id_empresa !== empresa del actor`: **audita `ACCESO_DENEGADO`**
+### `verificarPertenencia(bodega, userEmpresaId)` — mecanismo central
+- Si `bodega.id_empresa !== empresa del actor`: **audita `ACCESO_DENEGADO`**
   y lanza `NotFoundException('Bodega no encontrada')` — **el mismo 404 que una bodega inexistente**
   para no revelar existencia. (CU-16/18/19 Excepción 1.)
 
 ### `create` (CU-17/CU-41)
-- Si el actor no es SUPERUSUARIO, `id_empresa` = empresa del actor (el SUPERUSUARIO sí puede
-  indicar `dto.id_empresa`).
+- `id_empresa` = empresa del actor; `dto.id_empresa` se ignora (sc-121).
 - **Unicidad:** no puede existir bodega con el mismo `nombre + id_empresa` →
   `BadRequestException('Ya existe una bodega con ese nombre en esta empresa.')`.
 - Crea con `activa: true`. Audita `CREAR`.
@@ -43,7 +42,7 @@ el aislamiento se hace manualmente en el service con `isSuperuser` y `verificarP
 - Audita `DESACTIVAR`.
 
 ### `findAll` (CU-44)
-- No superusuario → filtra por su `id_empresa`. Filtros `activa` y `nombre ILIKE`.
+- Filtra siempre por la `id_empresa` del actor. Filtros `activa` y `nombre ILIKE`.
 - Resuelve responsable: explícito (`id_usuario_responsable`, CU-41) o respaldo = creador según
   log de auditoría `CREAR`.
 - `resumen_stock_total` = `SUM(cantidad_disponible)` de consumibles + `COUNT` de unidades
@@ -81,7 +80,7 @@ el aislamiento se hace manualmente en el service con `isSuperuser` y `verificarP
 
 ## 4. DTOs
 
-- `create-bodega.dto.ts`: `nombre` (3–60, not empty), `id_empresa` (opcional, solo superusuario),
+- `create-bodega.dto.ts`: `nombre` (3–60, not empty), `id_empresa` (opcional, se ignora),
   `id_usuario_responsable` (opcional, CU-41), `direccion` (0–200).
 - `update-bodega.dto.ts`: `nombre`, `direccion`, `id_usuario_responsable` (CU-42).
 - `configurar-umbral.dto.ts`: `id_tipo_equipo` (número, not empty), `umbral`

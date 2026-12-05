@@ -13,7 +13,7 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
 | POST | `/api/auditoria` | `ADMIN` | Crear entrada manual (solo para peticiones manuales; el `create` real se usa automáticamente desde otros services). |
-| GET | `/api/auditoria` | `ADMIN`, `SUPERUSUARIO` | CU-08/09: listar con filtros y paginación. |
+| GET | `/api/auditoria` | `ADMIN` | CU-08/09: listar con filtros y paginación. |
 
 ### 2. Lógica del service
 
@@ -70,9 +70,9 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| GET | `/api/empresas` | `ADMIN`, `SUPERUSUARIO` | CU-06: lista de empresas (para selectores). |
-| GET | `/api/empresas/dashboard` | `SUPERUSUARIO` | CU-15: dashboard consolidado (ambas empresas). |
-| GET | `/api/empresas/mi-dashboard` | `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA`, `TECNICO_TERRENO` | CU-16: dashboard de la empresa del actor + CU-20 (transferencias pendientes). |
+| GET | `/api/empresas` | `ADMIN` | CU-06: lista de empresas (para selectores). |
+| GET | `/api/empresas/dashboard` | `ADMIN` | CU-15: mismo formato consolidado, pero solo con la empresa del actor (sc-121). El frontend ya no lo usa. |
+| GET | `/api/empresas/mi-dashboard` | `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO` | CU-16: dashboard de la empresa del actor + CU-20 (transferencias pendientes). |
 
 ### 2. Lógica del service
 
@@ -82,9 +82,9 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
 - **`findAll()`**: devuelve el array para selectores (CU-06).
 - **`getDashboard()`** (CU-15): consolida `getEstadisticasEmpresa` de ambas empresas.
 - **`getMiDashboard(actor)`** (CU-16): estadísticas de la empresa del actor +
-  `transferencias_pendientes` (CU-20) + `bajas_pendientes` (CU-78, solo ADMIN/SUPERUSUARIO).
+  `transferencias_pendientes` (CU-20) + `bajas_pendientes` (CU-78, solo ADMIN).
 - **`getTransferenciasPendientes(actor)`** (CU-20): movimientos `TRANSFERENCIA_PENDIENTE`,
-  agrupados por `referencia_id`; aislamiento por rol: SUPERUSUARIO ve todas, Admin solo las de su
+  agrupados por `referencia_id`; cada usuario ve solo las de su
   empresa (origen o destino). Se expone en la **campana de notificaciones** del Header.
 - **`getEstadisticasEmpresa(id, nombre)`**:
   - **CU-79:** `total_unidades` es el **inventario activo** (excluye `'Dado de baja'`) y

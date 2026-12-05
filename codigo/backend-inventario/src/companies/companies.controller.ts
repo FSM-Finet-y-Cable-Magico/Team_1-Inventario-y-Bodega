@@ -14,21 +14,21 @@ export class CompaniesController {
 
   // CU-16 · Consultando datos aislados por empresa
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   findAll() {
     return this.companiesService.findAll();
   }
 
   // CU-15 · Consultando dashboard consolidado de ambas empresas
   @Get('dashboard')
-  @Roles('SUPERUSUARIO')
-  getDashboard() {
-    return this.companiesService.getDashboard();
+  @Roles('ADMIN')
+  getDashboard(@Req() req: { user: { id_empresa: number } }) {
+    return this.companiesService.getDashboard(req.user);
   }
 
   // CU-16 · Consultando datos aislados por empresa
   @Get('mi-dashboard')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   getMiDashboard(@Req() req) {
     return this.companiesService.getMiDashboard(req.user);
   }

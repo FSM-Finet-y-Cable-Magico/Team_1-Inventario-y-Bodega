@@ -129,16 +129,16 @@ export class IntegracionesService {
     private readonly reparacionRepository: Repository<CierreReparacion>,
     private readonly auditoriaService: AuditoriaService,
     private readonly cierresTrabajoService: CierresTrabajoService,
-        @InjectRepository(UnidadEquipo)
-        private readonly unitRepository: Repository<UnidadEquipo>,
-        @InjectRepository(TipoEquipo)
-        private readonly tipoRepository: Repository<TipoEquipo>,
-        @InjectRepository(StockConsumible)
-        private readonly stockRepository: Repository<StockConsumible>,
-        private readonly catalogService: CatalogService,
-        private readonly inventarioPersonalService: InventarioPersonalService,
-        private readonly dataSource: DataSource,
-    ) {}
+    @InjectRepository(UnidadEquipo)
+    private readonly unitRepository: Repository<UnidadEquipo>,
+    @InjectRepository(TipoEquipo)
+    private readonly tipoRepository: Repository<TipoEquipo>,
+    @InjectRepository(StockConsumible)
+    private readonly stockRepository: Repository<StockConsumible>,
+    private readonly catalogService: CatalogService,
+    private readonly inventarioPersonalService: InventarioPersonalService,
+    private readonly dataSource: DataSource,
+  ) {}
 
   // Apoyo de CU-64, CU-68, CU-69
   validarScope(integracion: IntegracionContexto, idEmpresa: number): void {
@@ -193,138 +193,138 @@ export class IntegracionesService {
     };
   }
 
-    // Integración G8: equipos de un servicio
-    async consultarEquiposPorServicio(idEmpresa: number, idServicioRaw: string) {
-        const idServicio = this.enteroPositivo(idServicioRaw);
-        if (idServicio === null) {
-            throw new BadRequestException(
-                'Falta el parámetro id_servicio o no es numérico.',
-            );
-        }
-
-        const asignaciones = await this.asignacionRepository.find({
-            where: {
-                id_empresa: idEmpresa,
-                idServicioExterno: idServicio,
-                activa: true,
-            },
-            order: { fechaInstalacion: 'DESC', id_asignacion: 'DESC' },
-        });
-
-        const idsUnidades = [...new Set(asignaciones.map((a) => a.id_unidad))];
-        const unidades = idsUnidades.length
-            ? await this.unitRepository.find({
-                  where: { id_unidad: In(idsUnidades) },
-              })
-            : [];
-        const mapaUnidades = new Map(unidades.map((u) => [u.id_unidad, u]));
-
-        return {
-            success: true,
-            data: asignaciones.map((asignacion) => {
-                const unidad = mapaUnidades.get(asignacion.id_unidad);
-                return {
-                    id_unidad: asignacion.id_unidad,
-                    numero_serie: unidad?.serialNumber ?? null,
-                    estado: unidad?.estado ?? null,
-                    tipo_equipo: {
-                        id_tipo_equipo: unidad?.id_tipo_equipo ?? null,
-                        nombre: unidad?.tipoEquipo?.nombre ?? null,
-                        categoria: unidad?.tipoEquipo?.categoria ?? null,
-                    },
-                    fecha_instalacion: asignacion.fechaInstalacion ?? null,
-                    id_ot: asignacion.id_ot ?? null,
-                };
-            }),
-        };
+  // Integración G8: equipos de un servicio
+  async consultarEquiposPorServicio(idEmpresa: number, idServicioRaw: string) {
+    const idServicio = this.enteroPositivo(idServicioRaw);
+    if (idServicio === null) {
+      throw new BadRequestException(
+        'Falta el parámetro id_servicio o no es numérico.',
+      );
     }
 
-    // Integración G3/G8: stock disponible
-    async consultarStock(
-        idEmpresa: number,
-        filtros: { id_tipo_equipo?: string; categoria?: string },
+    const asignaciones = await this.asignacionRepository.find({
+      where: {
+        id_empresa: idEmpresa,
+        idServicioExterno: idServicio,
+        activa: true,
+      },
+      order: { fechaInstalacion: 'DESC', id_asignacion: 'DESC' },
+    });
+
+    const idsUnidades = [...new Set(asignaciones.map((a) => a.id_unidad))];
+    const unidades = idsUnidades.length
+      ? await this.unitRepository.find({
+          where: { id_unidad: In(idsUnidades) },
+        })
+      : [];
+    const mapaUnidades = new Map(unidades.map((u) => [u.id_unidad, u]));
+
+    return {
+      success: true,
+      data: asignaciones.map((asignacion) => {
+        const unidad = mapaUnidades.get(asignacion.id_unidad);
+        return {
+          id_unidad: asignacion.id_unidad,
+          numero_serie: unidad?.serialNumber ?? null,
+          estado: unidad?.estado ?? null,
+          tipo_equipo: {
+            id_tipo_equipo: unidad?.id_tipo_equipo ?? null,
+            nombre: unidad?.tipoEquipo?.nombre ?? null,
+            categoria: unidad?.tipoEquipo?.categoria ?? null,
+          },
+          fecha_instalacion: asignacion.fechaInstalacion ?? null,
+          id_ot: asignacion.id_ot ?? null,
+        };
+      }),
+    };
+  }
+
+  // Integración G3/G8: stock disponible
+  async consultarStock(
+    idEmpresa: number,
+    filtros: { id_tipo_equipo?: string; categoria?: string },
+  ) {
+    const idTipo = this.enteroPositivo(filtros.id_tipo_equipo);
+    if (
+      filtros.id_tipo_equipo !== undefined &&
+      filtros.id_tipo_equipo !== '' &&
+      idTipo === null
     ) {
-        const idTipo = this.enteroPositivo(filtros.id_tipo_equipo);
-        if (
-            filtros.id_tipo_equipo !== undefined &&
-            filtros.id_tipo_equipo !== '' &&
-            idTipo === null
-        ) {
-            throw new BadRequestException(
-                'El parámetro id_tipo_equipo debe ser numérico.',
-            );
-        }
-
-        const where: any = { id_empresa: idEmpresa, activo: true };
-        if (idTipo !== null) where.id_tipo_equipo = idTipo;
-        if (filtros.categoria?.trim()) where.categoria = filtros.categoria.trim();
-
-        const tipos = await this.tipoRepository.find({ where });
-        if (idTipo !== null && tipos.length === 0) {
-            throw new NotFoundException(
-                'El tipo de equipo no existe en esa empresa.',
-            );
-        }
-        if (tipos.length === 0) {
-            return { success: true, data: [] };
-        }
-
-        const idsTipos = tipos.map((t) => t.id_tipo_equipo);
-        const [stocks, unidades] = await Promise.all([
-            this.stockRepository.find({
-                where: { id_tipo_equipo: In(idsTipos) },
-            }),
-            this.unitRepository.find({
-                where: {
-                    id_empresa: idEmpresa,
-                    id_tipo_equipo: In(idsTipos),
-                    estado: In(['En bodega', 'Asignado a técnico']),
-                },
-            }),
-        ]);
-
-        return {
-            success: true,
-            data: tipos.map((tipo) => {
-                let disponible = 0;
-                let reservado = 0;
-
-                if (tipo.requiereSerialNumber === false) {
-                    disponible = stocks
-                        .filter((s) => s.id_tipo_equipo === tipo.id_tipo_equipo)
-                        .reduce(
-                            (total, s) => total + Number(s.cantidad_disponible ?? 0),
-                            0,
-                        );
-                    // El modelo no reserva consumibles (G8 tampoco lo hace)
-                    reservado = 0;
-                } else {
-                    const delTipo = unidades.filter(
-                        (u) => u.id_tipo_equipo === tipo.id_tipo_equipo,
-                    );
-                    disponible = delTipo.filter((u) => u.estado === 'En bodega').length;
-                    reservado = delTipo.filter(
-                        (u) => u.estado === 'Asignado a técnico',
-                    ).length;
-                }
-
-                disponible = Number(disponible.toFixed(2));
-                return {
-                    id_tipo_equipo: tipo.id_tipo_equipo,
-                    id_empresa: tipo.id_empresa ?? null,
-                    nombre: tipo.nombre,
-                    categoria: tipo.categoria ?? null,
-                    unidad_medida: tipo.unidadMedida ?? null,
-                    requiere_serie_individual: tipo.requiereSerialNumber ?? null,
-                    disponible,
-                    reservado,
-                    total: Number((disponible + reservado).toFixed(2)),
-                };
-            }),
-        };
+      throw new BadRequestException(
+        'El parámetro id_tipo_equipo debe ser numérico.',
+      );
     }
 
-    // Integración G3: unidad por número de serie
+    const where: any = { id_empresa: idEmpresa, activo: true };
+    if (idTipo !== null) where.id_tipo_equipo = idTipo;
+    if (filtros.categoria?.trim()) where.categoria = filtros.categoria.trim();
+
+    const tipos = await this.tipoRepository.find({ where });
+    if (idTipo !== null && tipos.length === 0) {
+      throw new NotFoundException(
+        'El tipo de equipo no existe en esa empresa.',
+      );
+    }
+    if (tipos.length === 0) {
+      return { success: true, data: [] };
+    }
+
+    const idsTipos = tipos.map((t) => t.id_tipo_equipo);
+    const [stocks, unidades] = await Promise.all([
+      this.stockRepository.find({
+        where: { id_tipo_equipo: In(idsTipos) },
+      }),
+      this.unitRepository.find({
+        where: {
+          id_empresa: idEmpresa,
+          id_tipo_equipo: In(idsTipos),
+          estado: In(['En bodega', 'Asignado a técnico']),
+        },
+      }),
+    ]);
+
+    return {
+      success: true,
+      data: tipos.map((tipo) => {
+        let disponible = 0;
+        let reservado = 0;
+
+        if (tipo.requiereSerialNumber === false) {
+          disponible = stocks
+            .filter((s) => s.id_tipo_equipo === tipo.id_tipo_equipo)
+            .reduce(
+              (total, s) => total + Number(s.cantidad_disponible ?? 0),
+              0,
+            );
+          // El modelo no reserva consumibles (G8 tampoco lo hace)
+          reservado = 0;
+        } else {
+          const delTipo = unidades.filter(
+            (u) => u.id_tipo_equipo === tipo.id_tipo_equipo,
+          );
+          disponible = delTipo.filter((u) => u.estado === 'En bodega').length;
+          reservado = delTipo.filter(
+            (u) => u.estado === 'Asignado a técnico',
+          ).length;
+        }
+
+        disponible = Number(disponible.toFixed(2));
+        return {
+          id_tipo_equipo: tipo.id_tipo_equipo,
+          id_empresa: tipo.id_empresa ?? null,
+          nombre: tipo.nombre,
+          categoria: tipo.categoria ?? null,
+          unidad_medida: tipo.unidadMedida ?? null,
+          requiere_serie_individual: tipo.requiereSerialNumber ?? null,
+          disponible,
+          reservado,
+          total: Number((disponible + reservado).toFixed(2)),
+        };
+      }),
+    };
+  }
+
+  // Integración G3: unidad por número de serie
   async consultarUnidadPorSerie(numeroSerie: string, idEmpresa: number) {
     const serie = (numeroSerie ?? '').trim();
     if (serie === '') {
@@ -621,7 +621,8 @@ export class IntegracionesService {
     // CU-64 (B): datos de cliente/dirección que se persisten al instalar
     const datosInstalacion = this.extraerDatosInstalacion(payload);
     const tipoOt = typeof payload.tipo_ot === 'string' ? payload.tipo_ot : null;
-    const fechaCompletada = this.parsearFecha(payload.fecha_completada) ?? new Date();
+    const fechaCompletada =
+      this.parsearFecha(payload.fecha_completada) ?? new Date();
     // Idempotencia: si la clave ya fue procesada, devolvemos el resultado original (2xx)
     const previo = await this.cierreRepository.findOne({
       where: { claveIdempotencia: clave },
@@ -650,7 +651,10 @@ export class IntegracionesService {
       const discrepancias: any[] = [];
 
       // CU-64 (D): identificador de servicio SRV-YYYY-XXXXX para instalaciones
-      const datosInstalacionConSrv = { ...datosInstalacion, srv: null as string | null };
+      const datosInstalacionConSrv = {
+        ...datosInstalacion,
+        srv: null as string | null,
+      };
       if (tipoOt === 'INSTALACION') {
         datosInstalacionConSrv.srv = await this.obtenerSrv(
           queryRunner.manager,
@@ -927,9 +931,10 @@ export class IntegracionesService {
         lineas.set(serie, {
           numero_serie: serie,
           resultado: 'RECIBIDO',
-          fecha_recepcion: previa?.resultado === 'RECIBIDO'
-            ? previa.fecha_recepcion
-            : cierre.fechaProceso,
+          fecha_recepcion:
+            previa?.resultado === 'RECIBIDO'
+              ? previa.fecha_recepcion
+              : cierre.fechaProceso,
           id_servicio_externo:
             accion.id_servicio_externo ?? previa?.id_servicio_externo ?? null,
           detalle: null,
@@ -954,13 +959,16 @@ export class IntegracionesService {
         : [];
       for (const f of faltantes) {
         const serie = String(f?.numero_serie ?? '').trim();
-        if (serie === '' || lineas.get(serie)?.resultado === 'RECIBIDO') continue;
+        if (serie === '' || lineas.get(serie)?.resultado === 'RECIBIDO')
+          continue;
         lineas.set(serie, {
           numero_serie: serie,
           resultado: 'NO_RECIBIDO',
           fecha_recepcion: null,
           id_servicio_externo: null,
-          detalle: f?.motivo ? `Equipo no recuperado: ${f.motivo}` : 'Equipo no recuperado.',
+          detalle: f?.motivo
+            ? `Equipo no recuperado: ${f.motivo}`
+            : 'Equipo no recuperado.',
           con_dano: false,
         });
       }
@@ -977,7 +985,10 @@ export class IntegracionesService {
     const equipos = [...lineas.values()].map((l) => {
       const estado = estados.get(l.numero_serie) ?? null;
       let resultado = l.resultado;
-      if (resultado === 'RECIBIDO' && (l.con_dano || estado === 'Dado de baja')) {
+      if (
+        resultado === 'RECIBIDO' &&
+        (l.con_dano || estado === 'Dado de baja')
+      ) {
         resultado = 'RECIBIDO_CON_DANO';
       }
       return {
@@ -991,7 +1002,9 @@ export class IntegracionesService {
     });
 
     const ultimo = delaOt[delaOt.length - 1];
-    const recibidos = equipos.filter((e) => e.resultado !== 'NO_RECIBIDO').length;
+    const recibidos = equipos.filter(
+      (e) => e.resultado !== 'NO_RECIBIDO',
+    ).length;
     return {
       success: true,
       data: {
@@ -1069,7 +1082,11 @@ export class IntegracionesService {
       srv: string | null;
     },
     idTecnicoCierre: number | null = null,
-  ): Promise<{ aplicada?: any; discrepancia?: any; id_tecnico?: number | null }> {
+  ): Promise<{
+    aplicada?: any;
+    discrepancia?: any;
+    id_tecnico?: number | null;
+  }> {
     const serie = item.numero_serie.trim();
     const regla = ACCIONES_G3[item.accion];
 
@@ -1240,8 +1257,12 @@ export class IntegracionesService {
       if (porId) return { id: idTecnico };
     }
     if (rut !== null) {
-      for (const variante of [...new Set([rut, rut.replace(/\./g, '').toUpperCase()])]) {
-        const porRut = await manager.findOne(Usuario, { where: { rut: variante } });
+      for (const variante of [
+        ...new Set([rut, rut.replace(/\./g, '').toUpperCase()]),
+      ]) {
+        const porRut = await manager.findOne(Usuario, {
+          where: { rut: variante },
+        });
         if (porRut) return { id: porRut.id_usuario };
       }
     }
@@ -1273,7 +1294,9 @@ export class IntegracionesService {
     comunaInstalacion: string | null;
   } {
     const cliente =
-      payload.cliente && typeof payload.cliente === 'object' && !Array.isArray(payload.cliente)
+      payload.cliente &&
+      typeof payload.cliente === 'object' &&
+      !Array.isArray(payload.cliente)
         ? payload.cliente
         : null;
     const direccion =
@@ -1296,7 +1319,9 @@ export class IntegracionesService {
   }
 
   // Apoyo de CU-64, CU-68, CU-69
-  private extraerMateriales(payload: any): { id_tipo_equipo: number; cantidad: number }[] {
+  private extraerMateriales(
+    payload: any,
+  ): { id_tipo_equipo: number; cantidad: number }[] {
     const valor = payload.materiales;
     if (valor === undefined || valor === null) return [];
     if (!Array.isArray(valor)) {
@@ -1351,7 +1376,13 @@ export class IntegracionesService {
     const acciones: any[] = [];
 
     if (materiales.length === 0) {
-      return { descontados, ajustes, discrepancias, acciones, resumen: { descontados, ajustes } };
+      return {
+        descontados,
+        ajustes,
+        discrepancias,
+        acciones,
+        resumen: { descontados, ajustes },
+      };
     }
 
     if (idTecnico === null) {
@@ -1362,7 +1393,13 @@ export class IntegracionesService {
           'No fue posible identificar al técnico del cierre; los materiales declarados no se descontaron del inventario personal. Revisar manualmente.',
         materiales,
       });
-      return { descontados, ajustes, discrepancias, acciones, resumen: { descontados, ajustes } };
+      return {
+        descontados,
+        ajustes,
+        discrepancias,
+        acciones,
+        resumen: { descontados, ajustes },
+      };
     }
 
     for (const material of materiales) {
@@ -1485,14 +1522,28 @@ export class IntegracionesService {
       this.textoObligatorio(payload.solucion_aplicada) ??
       this.textoObligatorio(predefinido.solucion_aplicada);
     const resultado =
-      RESULTADOS_G3[String(bloque.resultado ?? '').trim().toUpperCase()] ??
-      RESULTADOS_G3[String(payload.resultado ?? '').trim().toUpperCase()] ??
-      RESULTADOS_G3[String(predefinido.resultado ?? '').trim().toUpperCase()];
+      RESULTADOS_G3[
+        String(bloque.resultado ?? '')
+          .trim()
+          .toUpperCase()
+      ] ??
+      RESULTADOS_G3[
+        String(payload.resultado ?? '')
+          .trim()
+          .toUpperCase()
+      ] ??
+      RESULTADOS_G3[
+        String(predefinido.resultado ?? '')
+          .trim()
+          .toUpperCase()
+      ];
 
     const faltantes = [
       falla ? null : 'falla_reportada (5 a 300 caracteres)',
       solucion ? null : 'solucion_aplicada (5 a 300 caracteres)',
-      resultado ? null : `resultado (${Object.keys(RESULTADOS_G3).join(' | ')})`,
+      resultado
+        ? null
+        : `resultado (${Object.keys(RESULTADOS_G3).join(' | ')})`,
     ].filter(Boolean);
 
     // Contrato con G3: el cierre nunca se rechaza; lo que falta queda como discrepancia
@@ -1571,17 +1622,14 @@ export class IntegracionesService {
     filtros: { numero_serie?: string; id_ot?: number },
     actor: { id_empresa: number; roles?: string[] },
   ) {
-    const esSuperusuario = (actor?.roles ?? []).includes('SUPERUSUARIO');
     const query = this.reparacionRepository
       .createQueryBuilder('c')
       .orderBy('c.fechaRegistro', 'DESC')
       .limit(200);
 
-    if (!esSuperusuario) {
-      query.andWhere('c.id_empresa = :idEmpresa', {
-        idEmpresa: actor.id_empresa,
-      });
-    }
+    query.andWhere('c.id_empresa = :idEmpresa', {
+      idEmpresa: actor.id_empresa,
+    });
     if (Number.isInteger(filtros.id_ot)) {
       query.andWhere('c.id_ot = :idOt', { idOt: filtros.id_ot });
     }
