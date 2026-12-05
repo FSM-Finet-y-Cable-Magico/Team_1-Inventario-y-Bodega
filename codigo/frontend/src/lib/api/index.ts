@@ -677,3 +677,55 @@ export function cancelarTomaInventario(id: number): Promise<TomaInventario> {
 export function descargarActaToma(id: number) {
 	return api.download(`/tomas-inventario/${id}/acta`, `acta-toma-${id}.pdf`);
 }
+
+// sc-120: importación masiva de inventario. Validar y confirmar reenvían el mismo
+// archivo: el backend vuelve a leerlo, así se guarda exactamente lo que dice la planilla.
+export function descargarPlantillaImportacion(formato: 'csv' | 'xlsx') {
+	return api.download(
+		`/inventario/importacion/plantilla?formato=${formato}`,
+		`plantilla-importacion-inventario.${formato}`
+	);
+}
+
+function formularioImportacion(
+	archivo: File,
+	mapeo?: import('$lib/types').MapeoImportacion,
+	opciones?: import('$lib/types').OpcionesImportacion
+) {
+	const form = new FormData();
+	form.append('archivo', archivo);
+	if (mapeo) form.append('mapeo', JSON.stringify(mapeo));
+	if (opciones) form.append('opciones', JSON.stringify(opciones));
+	return form;
+}
+
+export async function analizarImportacion(archivo: File) {
+	const r = await api.post<{ data: import('$lib/types').AnalisisImportacion }>(
+		'/inventario/importacion/analizar',
+		formularioImportacion(archivo)
+	);
+	return r.data;
+}
+
+export async function validarImportacion(
+	archivo: File,
+	mapeo: import('$lib/types').MapeoImportacion,
+	opciones: import('$lib/types').OpcionesImportacion
+) {
+	const r = await api.post<{ data: import('$lib/types').ValidacionImportacion; message: string }>(
+		'/inventario/importacion/validar',
+		formularioImportacion(archivo, mapeo, opciones)
+	);
+	return r;
+}
+
+export async function confirmarImportacion(
+	archivo: File,
+	mapeo: import('$lib/types').MapeoImportacion,
+	opciones: import('$lib/types').OpcionesImportacion
+) {
+	return api.post<{ data: { resumen: import('$lib/types').ResumenImportacion }; message: string }>(
+		'/inventario/importacion/confirmar',
+		formularioImportacion(archivo, mapeo, opciones)
+	);
+}

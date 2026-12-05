@@ -903,3 +903,64 @@ export interface TomaInventario extends TomaInventarioResumen {
 	};
 	ajustes_aplicados?: number;
 }
+
+// sc-120: importación masiva de inventario desde planilla
+export type CampoImportacion =
+	| 'tipo_equipo'
+	| 'numero_serie'
+	| 'cantidad'
+	| 'bodega'
+	| 'empresa'
+	| 'mac_address'
+	| 'modelo'
+	| 'fecha_adquisicion'
+	| 'proveedor'
+	| 'observaciones'
+	| 'estado';
+export type MapeoImportacion = Partial<Record<CampoImportacion, string | null>>;
+export type FormatoFechaImportacion = 'AAAA-MM-DD' | 'DD/MM/AAAA' | 'MM/DD/AAAA';
+export interface OpcionesImportacion {
+	formato_fecha: FormatoFechaImportacion | null;
+	serie_mayusculas: boolean;
+	mac_unificar: boolean;
+}
+export interface AnalisisImportacion {
+	archivo: string;
+	columnas: string[];
+	total_filas: number;
+	muestra: string[][];
+	mapeo: MapeoImportacion;
+	origen_mapeo: Partial<Record<CampoImportacion, 'automatico' | 'sugerido'>>;
+	opciones: OpcionesImportacion;
+	campos: { campo: CampoImportacion; etiqueta: string; descripcion: string; obligatorio: boolean }[];
+	sugerencia: { configurada: boolean; usada: boolean; modelo: string | null; aviso: string | null };
+}
+export interface FilaImportacion {
+	fila: number;
+	valores: Partial<Record<CampoImportacion, string>>;
+	datos: {
+		clase: 'unidad' | 'consumible';
+		tipo_equipo: string;
+		bodega: string;
+		numero_serie: string | null;
+		mac_address: string | null;
+		cantidad: number;
+		unidad_medida: string | null;
+		fecha_venc_garantia: string | null;
+	} | null;
+	errores: string[];
+	advertencias: string[];
+}
+export interface ResumenImportacion {
+	total: number;
+	validas: number;
+	con_error: number;
+	unidades: number;
+	consumibles: number;
+	cantidad_consumibles: number;
+}
+export interface ValidacionImportacion {
+	filas: FilaImportacion[];
+	resumen: ResumenImportacion;
+	puede_confirmar: boolean;
+}
