@@ -16,6 +16,7 @@
   `alertas` (alertas activas del dashboard, `docs/05-backend/alertas.md`),
   `notificaciones` (campana persistida, `docs/05-backend/notificaciones.md`, CU-96),
   `importacion-inventario` (carga masiva desde Excel/CSV, `docs/05-backend/importacion-inventario.md`, sc-120).
+  `feature-flags` (módulos activables por empresa, `docs/05-backend/feature-flags.md`, sc-118).
 
 ## 2. Seguridad transversal (obligatorio en todo endpoint)
 
@@ -44,6 +45,11 @@ Cualquier endpoint que acceda a datos protegidos usa:
 
 **No agregues `CompanyIsolationGuard` a un módulo que no lo usa sin justificación**, y
 mantén la consistencia interna de cada módulo.
+
+### 2.2.1 Feature flags por empresa (sc-118)
+Los endpoints de un módulo apagable llevan `@Feature('<flag>')` (además de la cadena de guards).
+Si el flag está apagado para la empresa del usuario responden **403** `MODULO_DESACTIVADO`.
+Detalle, flags y endpoints bloqueados en `docs/05-backend/feature-flags.md`.
 
 ### 2.3 Auditoría
 - `AuditoriaService` es **`@Global`** → se inyecta en cualquier service.

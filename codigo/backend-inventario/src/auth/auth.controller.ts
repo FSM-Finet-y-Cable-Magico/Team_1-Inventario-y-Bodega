@@ -5,6 +5,7 @@ import { LoginDto } from './dto/login.dto';
 import { CambiarPasswordDto } from './dto/cambiar-password.dto';
 import { RolesGuard } from './guards/roles.guard';
 import { Roles } from './decorators/roles.decorator';
+import { Feature } from '../feature-flags/feature.decorator';
 
 // Autenticación · AuthController (controlador)
 // CU-01 · Iniciando sesión en el sistema
@@ -41,6 +42,9 @@ export class AuthController {
   }
 
   // CU-10 · Restableciendo contraseña de usuario
+  // sc-118: solo se usa desde el panel de usuarios (/usuarios/[id]). @Feature va
+  // ARRIBA de @UseGuards para que su guard corra después de AuthGuard('jwt').
+  @Feature('usuarios')
   @Post('restablecer-password/:id')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles('ADMIN', 'SUPERUSUARIO')

@@ -26,6 +26,7 @@ import { AlertasModule } from './alertas/alertas.module';
 import { NotificacionesModule } from './notificaciones/notificaciones.module';
 import { TomasInventarioModule } from './tomas-inventario/tomas-inventario.module';
 import { ImportacionInventarioModule } from './importacion-inventario/importacion-inventario.module';
+import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 
 @Module({
   imports: [
@@ -47,6 +48,8 @@ import { ImportacionInventarioModule } from './importacion-inventario/importacio
     }),
 
     // * -- Features.
+    // sc-118: feature flags por empresa (global, lo usan otros módulos)
+    FeatureFlagsModule,
     HealthModule,
     UsuariosModule,
     AuthModule,

@@ -16,6 +16,7 @@ import { UpdateUsuarioDto } from './dto/update-usuario.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { Feature } from '../feature-flags/feature.decorator';
 
 // Usuarios · UsuariosController (controlador)
 // CU-04 · Creando cuenta de usuario
@@ -30,11 +31,14 @@ export class UsuariosController {
   // CU-04 · Creando cuenta de usuario
   @Post()
   @Roles('ADMIN', 'SUPERUSUARIO')
+  @Feature('usuarios')
   create(@Body() createUsuarioDto: CreateUsuarioDto, @Req() req) {
     return this.usuariosService.create(createUsuarioDto, req.user);
   }
 
   // CU-05 · Consultando listado de usuarios
+  // sc-118: SIN @Feature('usuarios'): bodegas, salidas (selección de técnico) y
+  // reportes usan este listado aunque el panel de usuarios esté desactivado.
   @Get()
   @Roles('ADMIN', 'SUPERUSUARIO')
   findAll(
@@ -57,6 +61,7 @@ export class UsuariosController {
   // CU-06 · Editando cuenta de usuario
   @Get(':id')
   @Roles('ADMIN', 'SUPERUSUARIO')
+  @Feature('usuarios')
   findOne(@Param('id') id: string) {
     return this.usuariosService.findOne(+id);
   }
@@ -64,6 +69,7 @@ export class UsuariosController {
   // CU-06 · Editando cuenta de usuario
   @Patch(':id')
   @Roles('ADMIN', 'SUPERUSUARIO')
+  @Feature('usuarios')
   update(
     @Param('id') id: string,
     @Body() updateUsuarioDto: UpdateUsuarioDto,
@@ -81,6 +87,7 @@ export class UsuariosController {
   // CU-07 · Desactivando cuenta de usuario
   @Delete(':id')
   @Roles('ADMIN', 'SUPERUSUARIO')
+  @Feature('usuarios')
   remove(@Param('id') id: string, @Req() req) {
     return this.usuariosService.remove(
       +id,

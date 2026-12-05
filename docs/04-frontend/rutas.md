@@ -7,7 +7,7 @@ Todas en `codigo/frontend/src/routes/`. Sin loaders SSR; carga client-side con `
 | Ítem | Ruta | Roles |
 |------|------|-------|
 | Dashboard | `/dashboard` | SUPERUSUARIO, ADMIN |
-| Usuarios | `/usuarios` | SUPERUSUARIO, ADMIN |
+| Usuarios | `/usuarios` | SUPERUSUARIO, ADMIN (flag `usuarios`, sc-118) |
 | Catálogo | `/catalogo` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |
 | Unidades | `/unidades` | todos |
 | Bodegas | `/bodegas` | SUPERUSUARIO, ADMIN, ADMIN_BODEGA |

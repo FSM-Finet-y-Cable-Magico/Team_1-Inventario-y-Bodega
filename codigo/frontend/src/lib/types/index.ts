@@ -969,4 +969,10 @@ export interface ValidacionImportacion {
 	filas: FilaImportacion[];
 	resumen: ResumenImportacion;
 	puede_confirmar: boolean;
+// sc-118: feature flags por empresa (GET /api/feature-flags)
+export type FeatureName = 'usuarios' | 'jornada';
+export type FeatureFlags = Record<FeatureName, boolean>;
+export interface FeatureFlagsEmpresa {
+	id_empresa: number | null;
+	flags: FeatureFlags;
 }

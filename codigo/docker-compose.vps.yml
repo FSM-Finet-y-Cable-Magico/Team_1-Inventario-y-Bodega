@@ -56,6 +56,12 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       OPENROUTER_TIMEOUT_MS: ${OPENROUTER_TIMEOUT_MS:-}
+
+      # sc-118: feature flags por empresa (vacío = valor de feature-flags.config.ts)
+      FEATURE_USUARIOS_EMPRESA_1: ${FEATURE_USUARIOS_EMPRESA_1:-}
+      FEATURE_USUARIOS_EMPRESA_2: ${FEATURE_USUARIOS_EMPRESA_2:-}
+      FEATURE_JORNADA_EMPRESA_1: ${FEATURE_JORNADA_EMPRESA_1:-}
+      FEATURE_JORNADA_EMPRESA_2: ${FEATURE_JORNADA_EMPRESA_2:-}
       # CU-93: límite de la exportación a PDF en ms (vacío = 15000)
       EXPORT_PDF_TIMEOUT_MS: ${EXPORT_PDF_TIMEOUT_MS:-}
     depends_on:

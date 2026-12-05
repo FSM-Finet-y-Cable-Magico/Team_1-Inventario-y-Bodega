@@ -31,6 +31,10 @@ Todas tipadas `<T>`. Nombre de endpoint backend en comentario:
 - `validarImportacion(archivo, mapeo, opciones)` → `POST /inventario/importacion/validar`
 - `confirmarImportacion(archivo, mapeo, opciones)` → `POST /inventario/importacion/confirmar`
   (ver `docs/05-backend/importacion-inventario.md`)
+### Feature flags (sc-118)
+- `getFeatureFlags()` → `GET /feature-flags` → `{ id_empresa, flags }` (desenvuelve `data`).
+  Store `src/lib/stores/feature-flags.ts` (`featureFlags`, `rutaDisponible`, `featureDeRuta`);
+  ver `docs/05-backend/feature-flags.md`.
 
 ### Usuarios
 - `getUsers({activo?, buscar?, rol?})` → `GET /usuario` (CU-05)
