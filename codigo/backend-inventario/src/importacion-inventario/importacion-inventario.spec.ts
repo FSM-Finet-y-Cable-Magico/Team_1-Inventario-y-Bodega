@@ -12,6 +12,7 @@ import {
 import {
   interpretarMapeo,
   interpretarOpciones,
+  puedeConfirmar,
 } from './importacion-inventario.service';
 
 // sc-120 · Importación masiva de inventario. Datos ficticios.
@@ -243,10 +244,45 @@ describe('validación de filas', () => {
     bodegas: [
       { id_bodega: 1, id_empresa: 1, nombre: 'Bodega Norte', activa: true },
       { id_bodega: 2, id_empresa: 1, nombre: 'Bodega Cerrada', activa: false },
+      { id_bodega: 4, id_empresa: 1, nombre: 'Bodega Este', activa: true },
       { id_bodega: 3, id_empresa: 2, nombre: 'Bodega Sur', activa: true },
     ],
-    seriesExistentes: new Set(['SN-EXISTE']),
+    unidadesExistentes: new Map([
+      [
+        'SN-EXISTE',
+        {
+          id_empresa: 1,
+          id_tipo_equipo: 10,
+          tipo_equipo: 'ONT Prueba',
+          id_bodega_actual: 1,
+          bodega: 'Bodega Norte',
+          estado: 'En bodega',
+          mac_address: 'AA:BB:CC:DD:EE:FF',
+          modelo: 'M1',
+          fecha_adquisicion: '2026-01-10',
+          proveedor: null,
+          observaciones: null,
+        },
+      ],
+      [
+        'SN-OTRA-EMPRESA',
+        {
+          id_empresa: 2,
+          id_tipo_equipo: 20,
+          tipo_equipo: 'ONT Prueba',
+          id_bodega_actual: 3,
+          bodega: 'Bodega Sur',
+          estado: 'Instalado en cliente',
+          mac_address: null,
+          modelo: null,
+          fecha_adquisicion: null,
+          proveedor: null,
+          observaciones: null,
+        },
+      ],
+    ]),
     macsExistentes: new Set(['AA:BB:CC:DD:EE:FF']),
+    stockActual: new Map([['11:4', 30.5]]),
     hoy: new Date(2026, 11, 5, 12),
     ...extra,
   });
@@ -326,16 +362,95 @@ describe('validación de filas', () => {
     });
   });
 
-  it('marca series duplicadas en el archivo y ya registradas', () => {
+  it('marca series duplicadas en el archivo como error', () => {
     const r = validar([
       ['ONT Prueba', 'SN-0001', '', 'Bodega Norte', '', '', '', '', ''],
       ['ONT Prueba', 'SN-0001', '', 'Bodega Norte', '', '', '', '', ''],
-      ['ONT Prueba', 'SN-EXISTE', '', 'Bodega Norte', '', '', '', '', ''],
     ]);
     expect(r.filas[0].errores).toEqual([]);
     expect(r.filas[1].errores[0]).toMatch(/repetido en el archivo \(fila 2\)/);
-    expect(r.filas[2].errores[0]).toMatch(/ya está registrado/);
-    expect(r.resumen.con_error).toBe(2);
+    expect(r.resumen.con_error).toBe(1);
+  });
+
+  it('reimportación: una serie ya registrada se omite (no es error ni se guarda)', () => {
+    const r = validar([
+      // Igual a lo registrado (incluida su propia MAC): se omite sin diferencias
+      [
+        'ONT Prueba',
+        'SN-EXISTE',
+        '',
+        'Bodega Norte',
+        'aa:bb:cc:dd:ee:ff',
+        '10/01/2026',
+        '',
+        '',
+        'M1',
+      ],
+      ['ONT Prueba', 'SN-0002', '', 'Bodega Norte', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0]).toMatchObject({
+      omitida: true,
+      datos: null,
+      errores: [],
+    });
+    expect(r.filas[0].advertencias).toEqual([
+      'Ya existe en el sistema (estado actual: En bodega); se omite.',
+    ]);
+    expect(r.resumen).toMatchObject({ con_error: 0, omitidas: 1, unidades: 1 });
+  });
+
+  it('reimportación: avisa diferencias con lo registrado sin modificar nada', () => {
+    const r = validar([
+      [
+        'ONT Prueba',
+        'SN-EXISTE',
+        '',
+        'Bodega No Existe',
+        '11:22:33:44:55:66',
+        '',
+        '',
+        '',
+        'M9',
+      ],
+    ]);
+    const f = r.filas[0];
+    expect(f.omitida).toBe(true);
+    expect(f.errores).toEqual([]);
+    const avisos = f.advertencias.join(' ');
+    expect(avisos).toMatch(
+      /Diferencia en bodega: planilla "Bodega No Existe", sistema "Bodega Norte"/,
+    );
+    expect(avisos).toMatch(/Diferencia en MAC/);
+    expect(avisos).toMatch(/Diferencia en modelo: planilla "M9", sistema "M1"/);
+    expect(avisos).toMatch(
+      /Sin efecto por omitirse: La bodega "Bodega No Existe" no existe/,
+    );
+    expect(r.resumen.unidades + r.resumen.consumibles).toBe(0);
+    // Sin filas nuevas no se puede confirmar
+    expect(puedeConfirmar(r)).toBe(false);
+  });
+
+  it('reimportación: serie existente repetida en el archivo sigue siendo error', () => {
+    const r = validar([
+      ['ONT Prueba', 'SN-EXISTE', '', 'Bodega Norte', '', '', '', '', ''],
+      ['ONT Prueba', 'SN-EXISTE', '', 'Bodega Norte', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0].omitida).toBe(true);
+    expect(r.filas[1].omitida).toBe(false);
+    expect(r.filas[1].errores[0]).toMatch(/repetido en el archivo \(fila 2\)/);
+  });
+
+  it('reimportación: no revela datos de una unidad de otra empresa', () => {
+    const r = validar([
+      ['ONT Prueba', 'SN-OTRA-EMPRESA', '', 'Bodega Norte', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0].omitida).toBe(true);
+    expect(r.filas[0].advertencias[0]).toBe(
+      'Ya existe en el sistema; se omite.',
+    );
+    expect(r.filas[0].advertencias.join(' ')).not.toMatch(
+      /Bodega Sur|Instalado/,
+    );
   });
 
   it('valida formato de serie y MAC; no corrige salvo opción explícita', () => {
@@ -442,8 +557,7 @@ describe('validación de filas', () => {
       ],
       ['ONT Prueba', 'SN-0014', '3', 'Bodega Norte', '', '', '', '', ''],
       ['Conector Prueba', 'SN-0015', '2.5', 'Bodega Norte', '', '', '', '', ''],
-      ['Conector Prueba', '', '', 'Bodega Norte', '', '', '', '', ''],
-      ['Conector Prueba', '', '5', 'Bodega Norte', '', '', '', '', 'M2'],
+      ['Conector Prueba', '', '', 'Bodega Este', '', '', '', '', ''],
     ]);
     const e = r.filas.map((f) => f.errores.join(' '));
     expect(e[0]).toMatch(/no existe en el catálogo/);
@@ -452,10 +566,58 @@ describe('validación de filas', () => {
     expect(e[3]).toMatch(/no admitido/);
     expect(e[4]).toMatch(/de a una unidad/);
     expect(e[5]).toMatch(/no admite número de serie/);
-    expect(e[5]).toMatch(/Cantidad "2.5" inválida/);
-    expect(e[6]).toMatch(/cantidad es obligatoria/);
-    expect(r.filas[7].errores).toEqual([]);
-    expect(r.filas[7].advertencias[0]).toMatch(/no se guardan: modelo/);
+    expect(e[5]).toMatch(/Stock total "2.5" inválido/);
+    expect(e[6]).toMatch(/stock total es obligatorio/);
+  });
+
+  it('consumibles: la cantidad es el stock total; se suma solo la diferencia', () => {
+    // Bodega Este tiene 30,5 del conector (tipo 11); Bodega Norte, 0
+    const r = validar([
+      ['Conector Prueba', '', '50', 'Bodega Este', '', '', '', '', 'M2'],
+      ['Conector Prueba', '', '0', 'Bodega Norte', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0].errores).toEqual([]);
+    expect(r.filas[0].datos).toMatchObject({
+      cantidad: 19.5,
+      stock_total: 50,
+      stock_actual: 30.5,
+    });
+    expect(r.filas[0].advertencias[0]).toMatch(
+      /se suman 19.5 para llegar a 50/,
+    );
+    expect(r.filas[0].advertencias[1]).toMatch(/no se guardan: modelo/);
+    // Stock total 0 con stock 0: sin cambios
+    expect(r.filas[1]).toMatchObject({ omitida: true, datos: null });
+    expect(r.filas[1].advertencias[0]).toMatch(/Sin cambios/);
+    expect(r.resumen).toMatchObject({
+      consumibles: 1,
+      cantidad_consumibles: 19.5,
+      omitidas: 1,
+    });
+  });
+
+  it('consumibles: menos que el stock actual no resta nada y se omite con aviso', () => {
+    const r = validar([
+      ['Conector Prueba', '', '10', 'Bodega Este', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0]).toMatchObject({
+      omitida: true,
+      datos: null,
+      errores: [],
+    });
+    expect(r.filas[0].advertencias[0]).toMatch(
+      /indica 10 .* stock actual es 30.5; no se resta nada/,
+    );
+    expect(puedeConfirmar(r)).toBe(false);
+  });
+
+  it('consumibles: mismo consumible y bodega repetidos en el archivo es error', () => {
+    const r = validar([
+      ['Conector Prueba', '', '50', 'Bodega Este', '', '', '', '', ''],
+      ['conector prueba', '', '60', '4', '', '', '', '', ''],
+    ]);
+    expect(r.filas[0].errores).toEqual([]);
+    expect(r.filas[1].errores[0]).toMatch(/repetido en el archivo \(fila 2\)/);
   });
 
   it('fechas: inválidas, futuras y formato explícito', () => {

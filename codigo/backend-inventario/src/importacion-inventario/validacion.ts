@@ -61,10 +61,27 @@ export interface ContextoValidacion {
   empresas: { id: number; nombre: string }[];
   tipos: TipoContexto[];
   bodegas: BodegaContexto[];
-  // Series y MACs ya registradas (MAC en forma canónica, ver macCanonica)
-  seriesExistentes: Set<string>;
+  // Unidades ya registradas con alguna serie del archivo (reimportación: se omiten)
+  unidadesExistentes: Map<string, UnidadExistente>;
+  // MACs ya registradas (forma canónica, ver macCanonica)
   macsExistentes: Set<string>;
+  // Stock consumible actual por "id_tipo_equipo:id_bodega"
+  stockActual: Map<string, number>;
   hoy: Date;
+}
+
+export interface UnidadExistente {
+  id_empresa: number | null;
+  id_tipo_equipo: number | null;
+  tipo_equipo: string | null;
+  id_bodega_actual: number | null;
+  bodega: string | null;
+  estado: string;
+  mac_address: string | null;
+  modelo: string | null;
+  fecha_adquisicion: string | null;
+  proveedor: string | null;
+  observaciones: string | null;
 }
 
 export interface DatosFila {
@@ -81,7 +98,11 @@ export interface DatosFila {
   fecha_venc_garantia: string | null;
   proveedor: string | null;
   observaciones: string | null;
+  // Unidades: 1. Consumibles: lo que se suma (stock total de la planilla − stock actual)
   cantidad: number;
+  // Consumibles: stock total indicado en la planilla y stock al validar
+  stock_total: number | null;
+  stock_actual: number | null;
   unidad_medida: string | null;
 }
 
@@ -89,6 +110,8 @@ export interface FilaValidada {
   fila: number;
   valores: Partial<Record<CampoImportacion, string>>;
   datos: DatosFila | null;
+  // La serie ya existe en el sistema: la fila no se guarda (reimportación)
+  omitida: boolean;
   errores: string[];
   advertencias: string[];
 }
@@ -99,6 +122,7 @@ export interface ResultadoValidacion {
     total: number;
     validas: number;
     con_error: number;
+    omitidas: number;
     unidades: number;
     consumibles: number;
     cantidad_consumibles: number;
@@ -208,6 +232,7 @@ export function validarFilas(
   }
   const hoyIso = fechaLocalIso(ctx.hoy);
   const seriesArchivo = new Map<string, number>();
+  const consumiblesArchivo = new Map<string, number>();
   const macsArchivo = new Map<string, number>();
 
   const resultado: FilaValidada[] = filas.map((celdas, i) => {
@@ -217,6 +242,18 @@ export function validarFilas(
     const v = (campo: CampoImportacion) => (valores[campo] ?? '').trim();
     const errores: string[] = [];
     const advertencias: string[] = [];
+
+    // Serie de la fila: repetida en el archivo (error) o ya registrada (se omite)
+    const serieFila = opciones.serie_mayusculas
+      ? v('numero_serie').toUpperCase()
+      : v('numero_serie');
+    let filaRepetida: number | undefined;
+    let existente: UnidadExistente | undefined;
+    if (serieFila) {
+      filaRepetida = seriesArchivo.get(serieFila);
+      if (filaRepetida === undefined) seriesArchivo.set(serieFila, numero);
+      existente = ctx.unidadesExistentes.get(serieFila);
+    }
 
     // Empresa
     let idEmpresa = ctx.idEmpresaActor;
@@ -327,16 +364,10 @@ export function validarFilas(
         errores.push(
           `Número de serie "${serie}" inválido: 4 a 30 caracteres en mayúsculas, dígitos y guiones, sin espacios.`,
         );
-      } else if (ctx.seriesExistentes.has(serie)) {
+      } else if (filaRepetida !== undefined) {
         errores.push(
-          `El número de serie "${serie}" ya está registrado en el sistema.`,
+          `El número de serie "${serie}" está repetido en el archivo (fila ${filaRepetida}).`,
         );
-      } else if (seriesArchivo.has(serie)) {
-        errores.push(
-          `El número de serie "${serie}" está repetido en el archivo (fila ${seriesArchivo.get(serie)}).`,
-        );
-      } else {
-        seriesArchivo.set(serie, numero);
       }
 
       if (v('cantidad') && v('cantidad') !== '1') {
@@ -355,7 +386,7 @@ export function validarFilas(
           );
         } else {
           const canonica = macCanonica(mac);
-          if (ctx.macsExistentes.has(canonica)) {
+          if (!existente && ctx.macsExistentes.has(canonica)) {
             errores.push(`La MAC "${mac}" ya está registrada en otro equipo.`);
           } else if (macsArchivo.has(canonica)) {
             errores.push(
@@ -401,18 +432,26 @@ export function validarFilas(
           `El tipo "${tipo!.nombre}" es consumible y no admite MAC.`,
         );
       }
+      // La cantidad es el STOCK TOTAL que debe quedar en la bodega
       const texto = v('cantidad');
       cantidad = Number(texto);
       if (!texto) {
-        errores.push('La cantidad es obligatoria para consumibles.');
-      } else if (
-        !/^\d+$/.test(texto) ||
-        !Number.isInteger(cantidad) ||
-        cantidad <= 0
-      ) {
+        errores.push('El stock total es obligatorio para consumibles.');
+      } else if (!/^\d+$/.test(texto) || !Number.isInteger(cantidad)) {
         errores.push(
-          `Cantidad "${texto}" inválida: debe ser un entero mayor a cero.`,
+          `Stock total "${texto}" inválido: debe ser un entero mayor o igual a cero.`,
         );
+      }
+      if (bodega) {
+        const clave = `${tipo!.id_tipo_equipo}:${bodega.id_bodega}`;
+        const previa = consumiblesArchivo.get(clave);
+        if (previa !== undefined) {
+          errores.push(
+            `El consumible "${tipo!.nombre}" en la bodega "${bodega.nombre}" está repetido en el archivo (fila ${previa}).`,
+          );
+        } else {
+          consumiblesArchivo.set(clave, numero);
+        }
       }
       const ignorados = (
         [
@@ -449,10 +488,83 @@ export function validarFilas(
         proveedor: esUnidad ? v('proveedor') || null : null,
         observaciones: esUnidad ? v('observaciones') || null : null,
         cantidad: esUnidad ? 1 : cantidad,
+        stock_total: esUnidad ? null : cantidad,
+        stock_actual: null,
         unidad_medida: tipo.unidadMedida,
       };
     }
-    return { fila: numero, valores, datos, errores, advertencias };
+
+    // Consumibles: se suma solo la diferencia con el stock actual; nunca se resta
+    if (datos && datos.clase === 'consumible') {
+      const actual =
+        ctx.stockActual.get(`${datos.id_tipo_equipo}:${datos.id_bodega}`) ?? 0;
+      const unidad = datos.unidad_medida ?? 'unidades';
+      datos.stock_actual = actual;
+      const diferencia = redondear(datos.stock_total! - actual);
+      if (diferencia > 0) {
+        datos.cantidad = diferencia;
+        advertencias.unshift(
+          `Stock actual ${actual} ${unidad}; se suman ${diferencia} para llegar a ${datos.stock_total}.`,
+        );
+      } else {
+        return {
+          fila: numero,
+          valores,
+          datos: null,
+          omitida: true,
+          errores: [],
+          advertencias: [
+            diferencia === 0
+              ? `Sin cambios: el stock actual ya es ${actual} ${unidad}; se omite.`
+              : `La planilla indica ${datos.stock_total} ${unidad} pero el stock actual es ${actual}; no se resta nada (puede haberse consumido). Se omite.`,
+            ...advertencias,
+          ],
+        };
+      }
+    }
+    // Reimportación: la serie ya existe → no se guarda ni se modifica nada.
+    // Lo que no calza con lo registrado se informa como aviso.
+    if (existente && filaRepetida === undefined) {
+      const visible =
+        ctx.esSuperusuario || existente.id_empresa === ctx.idEmpresaActor;
+      const avisos = [
+        visible
+          ? `Ya existe en el sistema (estado actual: ${existente.estado}); se omite.`
+          : 'Ya existe en el sistema; se omite.',
+      ];
+      if (visible) {
+        avisos.push(
+          ...diferencias(existente, {
+            idEmpresa,
+            tipo,
+            bodega,
+            mac,
+            fecha,
+            v,
+            empresas: ctx.empresas,
+          }),
+        );
+      }
+      if (errores.length > 0) {
+        avisos.push(`Sin efecto por omitirse: ${errores.join(' ')}`);
+      }
+      return {
+        fila: numero,
+        valores,
+        datos: null,
+        omitida: true,
+        errores: [],
+        advertencias: [...avisos, ...advertencias],
+      };
+    }
+    return {
+      fila: numero,
+      valores,
+      datos,
+      omitida: false,
+      errores,
+      advertencias,
+    };
   });
 
   const validas = resultado.filter((f) => f.errores.length === 0);
@@ -462,6 +574,7 @@ export function validarFilas(
       total: resultado.length,
       validas: validas.length,
       con_error: resultado.length - validas.length,
+      omitidas: resultado.filter((f) => f.omitida).length,
       unidades: validas.filter((f) => f.datos?.clase === 'unidad').length,
       consumibles: validas.filter((f) => f.datos?.clase === 'consumible')
         .length,
@@ -470,4 +583,72 @@ export function validarFilas(
         .reduce((s, f) => s + (f.datos?.cantidad ?? 0), 0),
     },
   };
+}
+
+// Compara la fila con la unidad ya registrada (solo campos con valor en la planilla)
+function diferencias(
+  ex: UnidadExistente,
+  fila: {
+    idEmpresa: number;
+    tipo: TipoContexto | undefined;
+    bodega: BodegaContexto | undefined;
+    mac: string | null;
+    fecha: string | null;
+    v: (campo: CampoImportacion) => string;
+    empresas: { id: number; nombre: string }[];
+  },
+): string[] {
+  const out: string[] = [];
+  const dif = (campo: string, planilla: string, sistema: string | null) =>
+    out.push(
+      `Diferencia en ${campo}: planilla "${planilla}", sistema "${sistema ?? '(vacío)'}".`,
+    );
+  const { v } = fila;
+  if (v('tipo_equipo')) {
+    const distinto = fila.tipo
+      ? fila.tipo.id_tipo_equipo !== ex.id_tipo_equipo
+      : normalizarTexto(v('tipo_equipo')) !==
+        normalizarTexto(ex.tipo_equipo ?? '');
+    if (distinto) dif('tipo de equipo', v('tipo_equipo'), ex.tipo_equipo);
+  }
+  if (v('bodega')) {
+    const distinto = fila.bodega
+      ? fila.bodega.id_bodega !== ex.id_bodega_actual
+      : normalizarTexto(v('bodega')) !== normalizarTexto(ex.bodega ?? '');
+    if (distinto) dif('bodega', v('bodega'), ex.bodega);
+  }
+  if (v('empresa') && fila.idEmpresa !== ex.id_empresa) {
+    const nombre = fila.empresas.find((e) => e.id === ex.id_empresa)?.nombre;
+    dif('empresa', v('empresa'), nombre ?? null);
+  }
+  if (v('mac_address')) {
+    const planilla = fila.mac ?? v('mac_address');
+    if (macCanonica(planilla) !== macCanonica(ex.mac_address ?? '')) {
+      dif('MAC', v('mac_address'), ex.mac_address);
+    }
+  }
+  if (v('fecha_adquisicion') && fila.fecha !== ex.fecha_adquisicion) {
+    dif('fecha de adquisición', v('fecha_adquisicion'), ex.fecha_adquisicion);
+  }
+  for (const [campo, nombre, sistema] of [
+    ['modelo', 'modelo', ex.modelo],
+    ['proveedor', 'proveedor', ex.proveedor],
+    ['observaciones', 'observaciones', ex.observaciones],
+  ] as [CampoImportacion, string, string | null][]) {
+    if (v(campo) && v(campo) !== (sistema ?? '').trim()) {
+      dif(nombre, v(campo), sistema);
+    }
+  }
+  if (
+    v('estado') &&
+    normalizarTexto(v('estado')) !== normalizarTexto(ex.estado)
+  ) {
+    dif('estado', v('estado'), ex.estado);
+  }
+  return out;
+}
+
+// Stock con 2 decimales (numeric(10,2)): evita restos de punto flotante
+function redondear(n: number): number {
+  return Math.round(n * 100) / 100;
 }

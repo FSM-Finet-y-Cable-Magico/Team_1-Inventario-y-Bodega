@@ -8,7 +8,8 @@ Permite cargar inventario desde una planilla **Excel (.xlsx)** o **CSV** (`,` o 
 Latin-1). Cada fila es un ítem:
 
 - tipo con `requiereSerialNumber = true` → una **unidad** nueva en `unidad_equipo`, estado `En bodega`;
-- tipo con `requiereSerialNumber = false` → se **suma la cantidad** al `stock_consumible` de la bodega.
+- tipo con `requiereSerialNumber = false` → la columna `stock_total` es el **stock total** que debe
+  haber en la bodega; se suma a `stock_consumible` **solo la diferencia** con el stock actual (nunca se resta).
 
 Límites: 5 MB y 2.000 filas por archivo. Formato `.xls` (Excel 97) no se soporta: guardar como `.xlsx`.
 
@@ -24,7 +25,7 @@ no se guarda en disco).
 | `GET /api/inventario/importacion/plantilla?formato=xlsx\|csv` | Descarga la plantilla (solo encabezados). |
 | `POST /api/inventario/importacion/analizar` | Lee la planilla y devuelve columnas, 5 filas de muestra, mapeo sugerido (`origen_mapeo`: `automatico` o `sugerido`), opciones y si la sugerencia por IA está configurada. |
 | `POST /api/inventario/importacion/validar` | Con `mapeo` y `opciones` (JSON). Vista previa: cada fila con `errores`, `advertencias` y `datos`; `resumen`; `puede_confirmar`. |
-| `POST /api/inventario/importacion/confirmar` | Repite la validación; si hay **una** fila con error responde 400 `IMPORTACION_CON_ERRORES` y no guarda nada. Si todo es válido guarda en **una sola transacción**. |
+| `POST /api/inventario/importacion/confirmar` | Repite la validación; si hay **una** fila con error responde 400 `IMPORTACION_CON_ERRORES` y no guarda nada (400 `NADA_QUE_IMPORTAR` si todas se omiten). Si todo es válido guarda las filas nuevas en **una sola transacción**. |
 
 Validar y confirmar **vuelven a leer el archivo**: lo que se guarda sale de la planilla y del
 mapeo que eligió el usuario, nunca de la IA ni del navegador.
@@ -36,8 +37,8 @@ Respuestas con el formato común `{ success, data, message }`.
 | Campo | Obligatorio | Regla |
 |-------|-------------|-------|
 | `tipo_equipo` | Sí | Nombre (sin distinguir mayúsculas/tildes) o id de un tipo **activo** del catálogo de la empresa, con `requiereSerialNumber` definido. |
-| `numero_serie` | Equipos con serie | `^[A-Z0-9-]{4,30}$` (CU-28); única en el sistema **y dentro del archivo**. Vacía en consumibles. |
-| `cantidad` | Consumibles | Entero > 0 (CU-28 E2). En equipos con serie: vacía o 1. |
+| `numero_serie` | Equipos con serie | `^[A-Z0-9-]{4,30}$` (CU-28); no puede repetirse **dentro del archivo** (error). Si ya existe en el sistema la fila se **omite** (ver §2.1). Vacía en consumibles. |
+| `cantidad` (encabezado `stock_total`) | Consumibles | **Stock total** en la bodega: entero ≥ 0. Se suma solo la diferencia con el stock actual (§2.1). El mismo consumible + bodega no puede repetirse en el archivo (error). En equipos con serie: vacía o 1. |
 | `bodega` | Sí | Nombre o id de una bodega **activa** de la empresa. |
 | `empresa` | No | Finet / Cable Mágico / 1 / 2. Vacía = la del usuario. Solo `SUPERUSUARIO` puede importar en otra. |
 | `mac_address` | No | `XX:XX:XX:XX:XX:XX` (`:` o `-`); única en el sistema (también si allá está con otro separador) y en el archivo. Solo equipos con serie. |
@@ -48,6 +49,28 @@ Respuestas con el formato común `{ success, data, message }`.
 
 En consumibles, `modelo`/`proveedor`/`observaciones`/`fecha_adquisicion` no tienen dónde
 guardarse: la fila queda válida con una **advertencia** visible en la vista previa.
+
+### 2.1 Reimportar un archivo actualizado
+
+Para que al volver a subir una planilla actualizada **solo se agreguen los equipos nuevos**:
+
+- Si la serie de una fila **ya existe** en el sistema, la fila no es error: aparece en la vista
+  previa como **"Ya existe, se omite"** (con su estado actual) y **no se guarda ni modifica nada**
+  de esa unidad.
+- Si los datos de la planilla no calzan con lo registrado (tipo, bodega, empresa, MAC, fecha,
+  modelo, proveedor, observaciones, estado) se muestra cada **diferencia** como aviso. Los
+  problemas de formato de una fila omitida también se muestran como aviso (no bloquean).
+- Si la unidad existente es de **otra empresa** (y el usuario no es Superusuario) solo se indica
+  "Ya existe en el sistema; se omite", sin mostrar sus datos.
+- Una serie repetida **dentro del mismo archivo** sigue siendo error.
+- **Consumibles:** la planilla indica el **stock total**. Se suma solo `stock_total − stock actual`:
+  - diferencia > 0 → se suma (la vista previa muestra `actual → total` y lo que se suma);
+  - diferencia = 0 → la fila se omite ("Sin cambios");
+  - planilla con **menos** que el stock actual → **no se resta nada**; la fila se omite con aviso
+    (el stock puede haberse consumido).
+  Al confirmar se vuelve a leer el stock con bloqueo: si cambió desde la vista previa se aborta
+  todo (409) y hay que volver a validar.
+- Si no queda nada que guardar (todo omitido) no hay nada que confirmar (`NADA_QUE_IMPORTAR`).
 
 **Ninguna regla corrige datos.** Las únicas transformaciones son opcionales, las elige el
 usuario y se aplican igual a todas las filas: pasar series a mayúsculas, unificar la MAC a
@@ -82,9 +105,10 @@ Por cada unidad: `unidad_equipo` (`En bodega`, garantía calculada), `historial_
 (→ `En bodega`, motivo "Importación masiva desde planilla … (fila N)"), `movimiento_inventario`
 (`IMPORTACION_MASIVA`, cantidad 1) y `log_auditoria` `CREAR` sobre `unidad_equipo`.
 
-Por cada fila de consumible: `stock_consumible` (bloqueo `FOR UPDATE`, se crea si no existe y se
-suma la cantidad), `movimiento_inventario` (`IMPORTACION_MASIVA`, la cantidad) y `log_auditoria`
-`ACTUALIZAR` sobre `stock_consumible` con la cantidad anterior y la nueva.
+Por cada fila de consumible con diferencia > 0: `stock_consumible` (bloqueo `FOR UPDATE`, se crea
+si no existe y se suma la diferencia), `movimiento_inventario` (`IMPORTACION_MASIVA`, la diferencia)
+y `log_auditoria` `ACTUALIZAR` sobre `stock_consumible` con la cantidad anterior, la nueva y el
+stock total de la planilla.
 
 Además, un `log_auditoria` `IMPORTAR_INVENTARIO` con el archivo, totales, mapeo y opciones.
 Si cualquier inserción falla (p. ej. otro usuario registró la misma serie entre la vista previa
@@ -96,4 +120,5 @@ y la confirmación → 409), se hace rollback y no queda nada guardado.
 Latin-1) y XLSX (fechas, números), mapeo automático, validación del mapeo, respuesta del modelo
 (columnas inexistentes/repetidas), qué se envía al modelo, fallos del servicio, y todas las
 reglas por fila (serie/MAC duplicadas, formatos, tipo, bodega, estado, cantidad, fechas,
-empresa y superusuario).
+empresa y superusuario), reimportación (series existentes omitidas con diferencias) y stock
+total de consumibles (suma de diferencia, sin cambios, menor al actual, repetidos).

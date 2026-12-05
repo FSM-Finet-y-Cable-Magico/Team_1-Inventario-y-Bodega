@@ -29,6 +29,7 @@ import {
 import {
   ContextoValidacion,
   ESTADO_INICIAL,
+  UnidadExistente,
   erroresDeMapeo,
   macCanonica,
   OPCIONES_POR_DEFECTO,
@@ -69,7 +70,9 @@ export class ImportacionInventarioService {
     nombre: string;
     tipo: string;
   } {
-    const campos = DEFINICION_CAMPOS.map((d) => d.campo);
+    const campos = DEFINICION_CAMPOS.map(
+      (d) => d.encabezado_plantilla ?? d.campo,
+    );
     if (formato === 'xlsx') {
       return {
         contenido: this.excel.generateXlsx({
@@ -174,12 +177,14 @@ export class ImportacionInventarioService {
       success: true,
       data: {
         ...resultado,
-        puede_confirmar: resultado.resumen.con_error === 0,
+        puede_confirmar: puedeConfirmar(resultado),
       },
       message:
-        resultado.resumen.con_error === 0
-          ? 'Todas las filas son válidas. Puede confirmar la importación.'
-          : `Hay ${resultado.resumen.con_error} fila(s) con errores. Corríjalas en la planilla y vuelva a validar.`,
+        resultado.resumen.con_error > 0
+          ? `Hay ${resultado.resumen.con_error} fila(s) con errores. Corríjalas en la planilla y vuelva a validar.`
+          : puedeConfirmar(resultado)
+            ? `Filas válidas. ${resultado.resumen.omitidas} fila(s) se omitirán (serie ya registrada o consumible sin cambios). Puede confirmar la importación.`
+            : 'No hay cambios que importar: las series ya existen y los consumibles no requieren sumar stock.',
     };
   }
 
@@ -204,6 +209,16 @@ export class ImportacionInventarioService {
       });
     }
 
+    if (!puedeConfirmar(resultado)) {
+      throw new BadRequestException({
+        success: false,
+        codigo: 'NADA_QUE_IMPORTAR',
+        message:
+          'No hay cambios que importar: las series ya existen y los consumibles no requieren sumar stock.',
+        data: resultado,
+      });
+    }
+
     const nombreArchivo = archivo!.originalname;
     const ahora = new Date();
     const motivo = `Importación masiva desde planilla "${nombreArchivo}"`;
@@ -215,7 +230,9 @@ export class ImportacionInventarioService {
       let unidades = 0;
       let consumibles = 0;
       for (const fila of resultado.filas) {
-        const d = fila.datos!;
+        // Filas omitidas (serie ya registrada) no se guardan ni modifican nada
+        if (fila.omitida || !fila.datos) continue;
+        const d = fila.datos;
         if (d.clase === 'unidad') {
           await this.guardarUnidad(m, d, fila.fila, actor, motivo, ahora);
           unidades++;
@@ -244,6 +261,7 @@ export class ImportacionInventarioService {
             unidades,
             consumibles,
             cantidad_consumibles: resultado.resumen.cantidad_consumibles,
+            omitidas: resultado.resumen.omitidas,
             mapeo,
             opciones,
           },
@@ -265,7 +283,7 @@ export class ImportacionInventarioService {
     return {
       success: true,
       data: { resumen: resultado.resumen },
-      message: `Importación completada: ${resultado.resumen.unidades} unidad(es) y ${resultado.resumen.consumibles} línea(s) de consumibles.`,
+      message: `Importación completada: ${resultado.resumen.unidades} unidad(es) y ${resultado.resumen.consumibles} línea(s) de consumibles. ${resultado.resumen.omitidas} fila(s) omitidas (ya existían o sin cambios).`,
     };
   }
 
@@ -349,6 +367,12 @@ export class ImportacionInventarioService {
       lock: { mode: 'pessimistic_write' },
     });
     const anterior = stock ? Number(stock.cantidad_disponible) : 0;
+    // El stock pudo cambiar entre la vista previa y la confirmación: se aborta todo
+    if (anterior !== d.stock_actual) {
+      throw new ConflictException(
+        `El stock de "${d.tipo_equipo}" en "${d.bodega}" cambió desde la vista previa (era ${d.stock_actual}, ahora ${anterior}). No se importó nada; vuelva a validar.`,
+      );
+    }
     if (!stock) {
       stock = m.create(StockConsumible, {
         id_tipo_equipo: d.id_tipo_equipo,
@@ -356,7 +380,7 @@ export class ImportacionInventarioService {
         cantidad_disponible: 0,
       });
     }
-    stock.cantidad_disponible = anterior + d.cantidad;
+    stock.cantidad_disponible = Math.round((anterior + d.cantidad) * 100) / 100;
     stock = await m.save(stock);
     await m.save(
       m.create(MovimientoInventario, {
@@ -377,8 +401,9 @@ export class ImportacionInventarioService {
         id_entidad_afectada: stock.id_stock,
         valor_anterior: { cantidad_disponible: anterior },
         valor_nuevo: {
-          cantidad_disponible: anterior + d.cantidad,
+          cantidad_disponible: Math.round((anterior + d.cantidad) * 100) / 100,
           cantidad_ingresada: d.cantidad,
+          stock_total_planilla: d.stock_total,
           id_tipo_equipo: d.id_tipo_equipo,
           id_bodega: d.id_bodega,
           origen: `Importación masiva desde planilla "${nombreArchivo}", fila ${numeroFila}`,
@@ -468,13 +493,23 @@ export class ImportacionInventarioService {
                 : [macCanonica(s)],
             );
 
-    const seriesExistentes = new Set<string>();
+    const unidadesExistentes = new Map<string, UnidadExistente>();
     if (series.length > 0) {
-      const filas: { numero_serie: string }[] = await this.dataSource.query(
-        'SELECT numero_serie FROM unidad_equipo WHERE numero_serie = ANY($1)',
-        [series],
+      const filas: (UnidadExistente & { numero_serie: string })[] =
+        await this.dataSource.query(
+          `SELECT u.numero_serie, u.id_empresa, u.id_tipo_equipo, t.nombre AS tipo_equipo,
+                  u.id_bodega_actual, b.nombre AS bodega, u.estado, u.mac_address, u.modelo,
+                  to_char(u.fecha_adquisicion, 'YYYY-MM-DD') AS fecha_adquisicion,
+                  u.proveedor, u.observaciones
+             FROM unidad_equipo u
+             LEFT JOIN tipo_equipo t ON t.id_tipo_equipo = u.id_tipo_equipo
+             LEFT JOIN bodega b ON b.id_bodega = u.id_bodega_actual
+            WHERE u.numero_serie = ANY($1)`,
+          [series],
+        );
+      filas.forEach(({ numero_serie, ...resto }) =>
+        unidadesExistentes.set(numero_serie, resto),
       );
-      filas.forEach((f) => seriesExistentes.add(f.numero_serie));
     }
     const macsExistentes = new Set<string>();
     if (macs.length > 0) {
@@ -483,6 +518,21 @@ export class ImportacionInventarioService {
         [macs],
       );
       filas.forEach((f) => macsExistentes.add(f.mac));
+    }
+
+    // Stock consumible actual de las bodegas de la(s) empresa(s) permitida(s)
+    const stockActual = new Map<string, number>();
+    const idsBodegas = bodegas.map((b) => b.id_bodega);
+    if (idsBodegas.length > 0) {
+      const stocks = await this.dataSource
+        .getRepository(StockConsumible)
+        .find({ where: { id_bodega: In(idsBodegas) } });
+      stocks.forEach((st) =>
+        stockActual.set(
+          `${st.id_tipo_equipo}:${st.id_bodega}`,
+          Number(st.cantidad_disponible),
+        ),
+      );
     }
 
     return {
@@ -504,8 +554,9 @@ export class ImportacionInventarioService {
         nombre: b.nombre,
         activa: b.activa,
       })),
-      seriesExistentes,
+      unidadesExistentes,
       macsExistentes,
+      stockActual,
       hoy: new Date(),
     };
   }
@@ -554,4 +605,10 @@ export function interpretarOpciones(valor: unknown): OpcionesNormalizacion {
     serie_mayusculas: crudo?.serie_mayusculas === true,
     mac_unificar: crudo?.mac_unificar === true,
   };
+}
+
+export function puedeConfirmar(r: ResultadoValidacion): boolean {
+  return (
+    r.resumen.con_error === 0 && r.resumen.unidades + r.resumen.consumibles > 0
+  );
 }

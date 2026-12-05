@@ -1,8 +1,8 @@
 // sc-120 · Importación masiva de inventario · definición de los campos del sistema
 //
 // Cada fila de la planilla es un ítem: si el tipo de equipo requiere número de serie
-// se crea una unidad (unidad_equipo); si no, se suma la cantidad al stock consumible
-// de la bodega (stock_consumible). La plantilla descargable usa estos nombres.
+// se crea una unidad (unidad_equipo); si no, la cantidad es el STOCK TOTAL que debe
+// quedar en la bodega y se suma solo la diferencia con el stock actual (stock_consumible). La plantilla descargable usa estos nombres.
 
 export const CAMPOS_IMPORTACION = [
   'tipo_equipo',
@@ -29,6 +29,8 @@ export interface DefinicionCampo {
   // Encabezados equivalentes (ya normalizados con normalizarEncabezado)
   alias: string[];
   ejemplo: string;
+  // Encabezado en la plantilla descargable (por defecto, el nombre del campo)
+  encabezado_plantilla?: string;
 }
 
 export const DEFINICION_CAMPOS: DefinicionCampo[] = [
@@ -73,11 +75,21 @@ export const DEFINICION_CAMPOS: DefinicionCampo[] = [
   },
   {
     campo: 'cantidad',
-    etiqueta: 'Cantidad',
+    etiqueta: 'Stock total (consumibles)',
     descripcion:
-      'Obligatoria para consumibles (entero mayor a 0). Para equipos con serie va vacía o 1.',
+      'Consumibles: stock TOTAL que debe haber en la bodega (entero ≥ 0). Se suma solo la diferencia con el stock actual; nunca se resta. Equipos con serie: vacía o 1.',
     obligatorio: false,
-    alias: ['cantidad', 'cant', 'qty', 'quantity', 'unidades', 'stock'],
+    encabezado_plantilla: 'stock_total',
+    alias: [
+      'stock_total',
+      'cantidad',
+      'cantidad_total',
+      'cant',
+      'qty',
+      'quantity',
+      'unidades',
+      'stock',
+    ],
     ejemplo: '50',
   },
   {

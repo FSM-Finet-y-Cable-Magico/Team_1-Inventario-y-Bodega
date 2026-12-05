@@ -172,8 +172,10 @@
 		<div class="bg-white rounded-lg border border-border p-4 mb-4">
 			<h2 class="text-base font-semibold text-foreground mb-1">1. Archivo</h2>
 			<p class="text-sm text-muted mb-3">
-				Excel (.xlsx) o CSV, hasta 2.000 filas y 5 MB. Cada fila es un equipo con número de serie o una
-				cantidad de un consumible. Todo ingresa en estado "En bodega".
+				Excel (.xlsx) o CSV, hasta 2.000 filas y 5 MB. Cada fila es un equipo con número de serie (ingresa
+				"En bodega") o un consumible con su <strong>stock total</strong> en la bodega: se suma solo la
+				diferencia con el stock actual. Las series que ya existen se omiten, así puede volver a subir la
+				planilla actualizada.
 			</p>
 			<div class="flex items-center gap-3">
 				<input
@@ -306,11 +308,19 @@
 					{#if validacion.resumen.con_error > 0}
 						<Badge variant="danger">{validacion.resumen.con_error} con errores</Badge>
 					{/if}
+					{#if validacion.resumen.omitidas > 0}
+						<Badge variant="warning">{validacion.resumen.omitidas} ya existen (se omiten)</Badge>
+					{/if}
 					<Badge variant="info">{validacion.resumen.unidades} unidad(es) con serie</Badge>
 					<Badge variant="info">
-						{validacion.resumen.consumibles} línea(s) de consumibles ({validacion.resumen.cantidad_consumibles} en total)
+						{validacion.resumen.consumibles} consumible(s) a sumar (+{validacion.resumen.cantidad_consumibles})
 					</Badge>
 				</div>
+				{#if validacion.resumen.con_error === 0 && !validacion.puede_confirmar}
+					<div class="bg-amber-50 border border-amber-200 text-amber-700 rounded-md p-3 text-sm mb-3">
+						No hay cambios que importar: las series ya existen y los consumibles no requieren sumar stock.
+					</div>
+				{/if}
 				{#if validacion.resumen.con_error > 0}
 					<div class="bg-red-50 border border-red-200 text-destructive rounded-md p-3 text-sm mb-3">
 						Corrija las filas con errores en su planilla y vuelva a leerla. No se importa nada mientras haya errores.
@@ -335,15 +345,20 @@
 									<td class="px-4 py-3 text-foreground align-top">{f.datos?.tipo_equipo ?? f.valores.tipo_equipo ?? '-'}</td>
 									<td class="px-4 py-3 font-mono text-sm align-top">
 										{#if f.datos?.clase === 'consumible'}
-											{f.datos.cantidad} {f.datos.unidad_medida ?? ''}
+											+{f.datos.cantidad} {f.datos.unidad_medida ?? ''}
+											<div class="text-xs text-muted font-sans">
+												{f.datos.stock_actual} → {f.datos.stock_total}
+											</div>
 										{:else}
 											{f.datos?.numero_serie ?? f.valores.numero_serie ?? '-'}
 										{/if}
 									</td>
 									<td class="px-4 py-3 text-foreground align-top">{f.datos?.bodega ?? f.valores.bodega ?? '-'}</td>
 									<td class="px-4 py-3 align-top">
-										{#if f.errores.length === 0}
-											<Badge variant="success">OK</Badge>
+										{#if f.omitida}
+											<Badge variant="warning">Ya existe, se omite</Badge>
+										{:else if f.errores.length === 0}
+											<Badge variant="success">Nuevo</Badge>
 										{:else}
 											<ul class="text-xs text-destructive list-disc pl-4 space-y-0.5">
 												{#each f.errores as e}<li>{e}</li>{/each}
@@ -373,7 +388,7 @@
 	open={mostrarConfirmar}
 	title="Confirmar importación"
 	message={validacion
-		? `Se registrarán ${validacion.resumen.unidades} unidad(es) y ${validacion.resumen.consumibles} línea(s) de consumibles. Se guarda todo o nada. ¿Continuar?`
+		? `Se registrarán ${validacion.resumen.unidades} unidad(es) y ${validacion.resumen.consumibles} línea(s) de consumibles${validacion.resumen.omitidas > 0 ? ` (${validacion.resumen.omitidas} fila(s) ya existen y se omiten)` : ''}. Se guarda todo o nada. ¿Continuar?`
 		: ''}
 	confirmlabel="Importar"
 	cancellabel="Cancelar"

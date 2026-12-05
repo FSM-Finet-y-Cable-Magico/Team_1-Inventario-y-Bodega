@@ -944,10 +944,15 @@ export interface FilaImportacion {
 		bodega: string;
 		numero_serie: string | null;
 		mac_address: string | null;
+		// Consumibles: cantidad = lo que se suma; stock_total = lo que indica la planilla
 		cantidad: number;
+		stock_total: number | null;
+		stock_actual: number | null;
 		unidad_medida: string | null;
 		fecha_venc_garantia: string | null;
 	} | null;
+	// sc-120: la serie ya existe en el sistema; la fila no se guarda
+	omitida: boolean;
 	errores: string[];
 	advertencias: string[];
 }
@@ -955,6 +960,7 @@ export interface ResumenImportacion {
 	total: number;
 	validas: number;
 	con_error: number;
+	omitidas: number;
 	unidades: number;
 	consumibles: number;
 	cantidad_consumibles: number;
