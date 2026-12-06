@@ -25,7 +25,7 @@ la fila del rol ni se reescribe `usuario_rol`: solo cambia la traducción de Inv
 |--------|-------|-------|
 | Aprobar / rechazar transferencia inter-empresa (CU-21/22) | Solo `SUPERUSUARIO` | `ADMIN` **de la empresa de destino**, y nunca quien registró la solicitud (`transferencias.md`). |
 | Aprobar / rechazar baja definitiva (CU-78) | `ADMIN` o `SUPERUSUARIO` | `ADMIN` de la empresa de la unidad (ya lo era). |
-| Dashboard consolidado (CU-15, `GET /empresas/dashboard`) | Ambas empresas | Mismo formato, solo la empresa del actor. El frontend usa `mi-dashboard` para todos. |
+| Dashboard consolidado (CU-15, `GET /empresas/dashboard`) | Ambas empresas | Mismo formato, solo la empresa del actor. **sc-126:** el ADMIN listado en `DASHBOARD_CONSOLIDADO_USUARIOS` vuelve a ver ambas empresas (solo lectura, ver `auditoria-companies.md`). |
 | Crear bodega u orden de ingreso en otra empresa (CU-41/52) | Elegía empresa | Siempre la del actor (`id_empresa` / `id_empresa_destino` del body se ignoran). |
 | Crear usuario en otra empresa, cambiar la empresa de un usuario (CU-04/06) | Permitido | 403. Editar o desactivar un usuario de otra empresa responde 404. |
 | Ver usuarios, transferencias, bajas, donaciones, préstamos, alertas, notificaciones, salidas, equipos en revisión, cierres de reparación, reportes y órdenes de ingreso de ambas empresas | Permitido | Solo la empresa del actor. Los filtros `id_empresa` de reportes, préstamos y órdenes ya no amplían nada. |
@@ -45,8 +45,8 @@ del actor.
 ## 4. Por confirmar
 
 - Que apruebe el ADMIN de la empresa de **destino** (la story lo marca "por confirmar").
-- Que el dashboard consolidado quede solo con la empresa propia. Si se quiere que un ADMIN vea
-  totales de ambas empresas, es volver a recorrer `EMPRESAS` en `getDashboard`.
+- ~~Que el dashboard consolidado quede solo con la empresa propia.~~ Resuelto en **sc-126**: lo ve
+  completo el ADMIN listado en `DASHBOARD_CONSOLIDADO_USUARIOS`.
 
 ## 5. Pruebas
 

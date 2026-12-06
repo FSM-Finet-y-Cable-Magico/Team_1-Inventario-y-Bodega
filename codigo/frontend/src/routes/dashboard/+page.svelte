@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { userRoles } from '$lib/stores/auth';
-	import { getMyDashboard, getAlertasActivas } from '$lib/api/index';
+	import { getDashboard, getMyDashboard, getAlertasActivas } from '$lib/api/index';
 	import type { AlertaActiva } from '$lib/types';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { onMount } from 'svelte';
@@ -39,6 +39,8 @@
 
 	let loading = $state(true);
 	let error = $state('');
+	// sc-126: el backend decide si el ADMIN ve ambas empresas (lista en configuración)
+	let consolidado = $state(false);
 	let dashboard = $state<{
 		empresa: string;
 		total_equipos: number;
@@ -65,9 +67,17 @@
 		// a las estadísticas (un error en una no bloquea la otra)
 		if (puedeVerAlertas) cargarAlertas();
 		try {
-			// sc-121: sin SUPERUSUARIO, cada usuario ve solo el dashboard de su empresa
-			const data = await getMyDashboard();
-			dashboard = [mapEmpresa(data)];
+			// CU-15 / sc-126: el ADMIN pide el consolidado; el backend devuelve ambas
+			// empresas solo si su usuario está en DASHBOARD_CONSOLIDADO_USUARIOS.
+			// Los demás roles ven solo el dashboard de su empresa (sc-121).
+			if (roles.includes('ADMIN')) {
+				const data = await getDashboard();
+				consolidado = data?.consolidado ?? false;
+				dashboard = (data?.dashboard_consolidado ?? []).map(mapEmpresa);
+			} else {
+				const data = await getMyDashboard();
+				dashboard = [mapEmpresa(data)];
+			}
 		} catch (err: unknown) {
 			error = err instanceof Error ? err.message : 'Error al cargar dashboard';
 		} finally {
@@ -156,6 +166,12 @@
 				</div>
 			{/each}
 		</div>
+
+		{#if roles.includes('ADMIN') && !consolidado}
+			<div class="mt-4 bg-blue-50 border border-blue-200 text-blue-700 rounded-md p-4 text-sm">
+				Para ver el dashboard consolidado de ambas empresas, tu usuario debe estar habilitado en la configuración del sistema.
+			</div>
+		{/if}
 	{/if}
 
 	<!-- CU-94: alertas activas (stock bajo umbral, garantía con defecto, préstamo vencido, revisión prolongada) -->

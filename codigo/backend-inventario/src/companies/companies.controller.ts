@@ -22,7 +22,13 @@ export class CompaniesController {
   // CU-15 · Consultando dashboard consolidado de ambas empresas
   @Get('dashboard')
   @Roles('ADMIN')
-  getDashboard(@Req() req: { user: { id_empresa: number } }) {
+  // sc-126: ambas empresas solo si el usuario está en DASHBOARD_CONSOLIDADO_USUARIOS
+  getDashboard(
+    @Req()
+    req: {
+      user: { id_empresa: number; nombre_usuario?: string; roles?: string[] };
+    },
+  ) {
     return this.companiesService.getDashboard(req.user);
   }
 

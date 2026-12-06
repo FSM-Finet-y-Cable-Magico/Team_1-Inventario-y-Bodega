@@ -37,7 +37,7 @@ activate view
 view -> guard : GET /empresas/dashboard\n(JWT token)
 activate guard
 
-guard -> guard : Verifica rol:\nROL === SUPERUSUARIO
+guard -> guard : Verifica rol:\nROL === ADMIN
 activate guard
 deactivate guard
 
@@ -46,8 +46,12 @@ deactivate guard
 
 activate ctrl
 
-ctrl -> svc : getDashboard()
+ctrl -> svc : getDashboard(actor)
 activate svc
+
+svc -> svc : puedeVerDashboardConsolidado:\nnombre_usuario en\nDASHBOARD_CONSOLIDADO_USUARIOS = sí
+activate svc
+deactivate svc
 
 svc -> orm : find(unidad_equipo\nWHERE id_empresa = 1)
 activate orm
@@ -123,7 +127,7 @@ deactivate sent
 orm --> svc : stockConsumible (Cable Mágico)
 deactivate orm
 
-svc --> ctrl : { dashboard_consolidado:\n[datos Finet, datos Cable Mágico] }
+svc --> ctrl : { consolidado: true,\ndashboard_consolidado:\n[datos Finet, datos Cable Mágico] }
 deactivate svc
 
 ctrl --> view : 200 OK\n{ dashboard_consolidado }
