@@ -47,6 +47,10 @@ Valores aceptados: `true`/`1` o `false`/`0`. Vacía o con otro valor → se igno
 El backend lee los flags en cada petición, pero las variables de entorno solo cambian al
 reiniciar el contenedor. Se definen en `codigo/.env` (ver `.env.example`; en la VPS, `vps.env.example`).
 
+**sc-126:** con el mismo esquema (archivo + variable de entorno) se define quién ve el dashboard
+consolidado de ambas empresas: `DASHBOARD_CONSOLIDADO_USUARIOS` (ver `auditoria-companies.md`).
+No es un flag por empresa sino una lista de `nombre_usuario`.
+
 **Sumar un flag nuevo:** agregarlo a `FEATURES` y `NOMBRE_FEATURE`, darle valor en
 `FLAGS_POR_EMPRESA` y `FLAGS_POR_DEFECTO`, marcar los endpoints con `@Feature('<flag>')`, y en el
 frontend agregar el tipo (`FeatureName`) y la ruta en `RUTAS_CON_FEATURE`
