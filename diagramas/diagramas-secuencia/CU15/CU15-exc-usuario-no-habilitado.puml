@@ -1,0 +1,92 @@
+@startuml CU15-exc-usuario-no-habilitado
+title CU-15 — Consultando dashboard consolidado de ambas empresas (excepción: usuario no habilitado, sc-126)
+
+skinparam style strictuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+<style>
+sequenceDiagram {
+  participant {
+    margin 25
+  }
+  actor {
+    margin 20
+  }
+}
+</style>
+skinparam sequence {
+  MessageAlign center
+  LifeLineBorderColor black
+}
+hide footbox
+
+actor "Usuario" as user
+participant "V_Dashboard" as view
+participant "C_RolesGuard" as guard
+participant "C_CompaniesController" as ctrl
+participant "C_CompaniesService" as svc
+participant "C_TypeORM" as orm
+participant "unidad_equipo" as uent
+participant "bodega" as bent
+participant "stock_consumible" as sent
+
+user -> view : Solicita dashboard\nconsolidado
+activate view
+
+view -> guard : GET /empresas/dashboard\n(JWT token)
+activate guard
+
+guard -> guard : Verifica rol:\nROL === ADMIN
+activate guard
+deactivate guard
+
+guard -> ctrl : Acceso permitido
+deactivate guard
+
+activate ctrl
+
+ctrl -> svc : getDashboard(actor)
+activate svc
+
+svc -> svc : puedeVerDashboardConsolidado:\nnombre_usuario NO está en\nDASHBOARD_CONSOLIDADO_USUARIOS
+activate svc
+deactivate svc
+
+svc -> orm : find(unidad_equipo\nWHERE id_empresa = actor.id_empresa)
+activate orm
+
+orm -> uent : SELECT unidad_equipo\nWHERE id_empresa = actor.id_empresa
+activate uent
+uent --> orm : Lista unidades de su empresa
+deactivate uent
+
+orm --> svc : unidades[]
+deactivate orm
+
+svc -> orm : count(bodega) y SUM(stock_consumible)\nWHERE id_empresa = actor.id_empresa
+activate orm
+
+orm -> bent : SELECT COUNT(*) bodega\nWHERE id_empresa = actor.id_empresa
+activate bent
+bent --> orm : N bodegas activas
+deactivate bent
+
+orm -> sent : SELECT SUM(s.cantidad_disponible)\nON b.id_empresa = actor.id_empresa
+activate sent
+sent --> orm : { total }
+deactivate sent
+
+orm --> svc : estadísticas de su empresa
+deactivate orm
+
+svc --> ctrl : { consolidado: false,\ndashboard_consolidado: [datos de su empresa] }
+deactivate svc
+
+ctrl --> view : 200 OK\n{ consolidado: false, dashboard_consolidado }
+deactivate ctrl
+
+view --> user : Muestra solo su empresa y el aviso\n"tu usuario debe estar habilitado\nen la configuración del sistema"
+deactivate view
+
+@enduml

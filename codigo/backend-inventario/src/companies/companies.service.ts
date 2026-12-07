@@ -7,6 +7,7 @@ import { StockConsumible } from '../bodegas/entities/stock-consumible.entity';
 import { Transferencia } from '../transferencias/entities/transferencia.entity';
 import { MovimientoInventario } from '../transferencias/entities/movimiento-inventario.entity';
 import { SolicitudBaja } from '../bajas/entities/solicitud-baja.entity';
+import { puedeVerDashboardConsolidado } from './dashboard-consolidado.config';
 
 const ESTADO_TRANSFERENCIA_PENDIENTE = 'TRANSFERENCIA_PENDIENTE';
 // CU-78: solicitudes de baja que esperan la decisión de un Administrador
@@ -58,18 +59,31 @@ export class CompaniesService {
   }
 
   // CU-15 · Consultando dashboard consolidado de ambas empresas
-  // sc-121: sin SUPERUSUARIO nadie ve las dos empresas. El ADMIN recibe el mismo
-  // formato, pero solo con su propia empresa.
-  async getDashboard(actor: { id_empresa: number }): Promise<any> {
-    const resultado: any[] = [];
+  // sc-126: el ADMIN listado en DASHBOARD_CONSOLIDADO_USUARIOS (o en
+  // dashboard-consolidado.config.ts) recibe las estadísticas de ambas empresas.
+  // El resto de los ADMIN recibe el mismo formato solo con su empresa (sc-121).
+  // Es solo lectura: no amplía ningún otro permiso sobre la otra empresa.
+  async getDashboard(
+    actor: {
+      id_empresa: number;
+      nombre_usuario?: string;
+      roles?: string[];
+    },
+    env: Record<string, string | undefined> = process.env,
+  ): Promise<{ consolidado: boolean; dashboard_consolidado: any[] }> {
+    const consolidado = puedeVerDashboardConsolidado(actor, env);
+    const empresas = consolidado
+      ? EMPRESAS
+      : EMPRESAS.filter((e) => e.id === actor.id_empresa);
 
-    for (const empresa of EMPRESAS.filter((e) => e.id === actor.id_empresa)) {
+    const resultado: any[] = [];
+    for (const empresa of empresas) {
       resultado.push(
         await this.getEstadisticasEmpresa(empresa.id, empresa.nombre),
       );
     }
 
-    return { dashboard_consolidado: resultado };
+    return { consolidado, dashboard_consolidado: resultado };
   }
 
   // CU-16 · Consultando datos aislados por empresa

@@ -442,6 +442,12 @@ export function rejectTransfer(id: number, data: { observaciones: string }) {
 	return api.patch<any>(`/transferencias/${id}/rechazar`, data);
 }
 
+// CU-15 / sc-126: ADMIN; trae ambas empresas solo si el usuario está en
+// DASHBOARD_CONSOLIDADO_USUARIOS (si no, solo la suya). Solo lectura.
+export function getDashboard() {
+	return api.get<{ consolidado: boolean; dashboard_consolidado: any[] }>('/empresas/dashboard');
+}
+
 export function getMyDashboard() {
 	return api.get<any>('/empresas/mi-dashboard');
 }
