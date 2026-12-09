@@ -28,7 +28,7 @@ Ambos usan `@UseGuards(AuthGuard('jwt'), CompanyIsolationGuard, RolesGuard)`.
 | PATCH | `/api/catalogo/:id` | `ADMIN` | CU-26 editar tipo |
 | DELETE | `/api/catalogo/:id` | `ADMIN` | CU-27 desactivar (lógica) |
 | DELETE | `/api/catalogo/:id/fisico` | `ADMIN` | CU-27 eliminar físico |
-| POST | `/api/catalogo/:id/ficha-tecnica` | `ADMIN` | CU-29 subir/reemplazar PDF |
+| POST | `/api/catalogo/:id/ficha-tecnica` | `ADMIN` | CU-29 subir/reemplazar PDF. sc-128: solo tipos de la empresa del actor (otra empresa → 404 y se borra lo subido); el archivo se guarda como `<id>-<timestamp>.pdf` |
 
 ### 2. Lógica (`catalog.service.ts`)
 
@@ -85,7 +85,7 @@ Ambos usan `@UseGuards(AuthGuard('jwt'), CompanyIsolationGuard, RolesGuard)`.
 | PATCH | `/api/unidades/consumibles/:id_stock` | idem | CU-28/CU-31 editar consumible |
 | GET | `/api/unidades/:id/ficha` | 4 roles | CU-33 ver ficha detalle |
 | GET | `/api/unidades/:serialNumber/historial` | 4 roles | CU-36/CU-37 ver historial |
-| PATCH | `/api/unidades/:id/cambiar-estado` | 4 roles | CU-35/36/40/47 cambio de estado (CU-95: `forzar_aviso_garantia`) |
+| PATCH | `/api/unidades/:id/cambiar-estado` | 4 roles | CU-35/36/40/47 cambio de estado (CU-95: `forzar_aviso_garantia`). sc-128: solo unidades de la empresa del actor; otra empresa → 404 |
 | PATCH | `/api/unidades/:id` | `ADMIN`, `ADMIN_BODEGA` | CU-34 editar datos |
 | GET | `/api/unidades/devolucion/:numeroSerie` | 4 roles | CU-71 buscar equipo por NS para la devolución |
 | POST | `/api/unidades/:id/devolucion` | 4 roles | CU-71 registrar devolución de equipo desde cliente |

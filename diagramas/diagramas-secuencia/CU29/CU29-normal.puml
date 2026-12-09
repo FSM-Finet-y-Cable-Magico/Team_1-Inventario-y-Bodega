@@ -41,10 +41,10 @@ deactivate ctrl
 ctrl -> svc : adjuntarPdfPath(id, file.path)
 activate svc
 
-svc -> orm : findOne(id_tipo_equipo = id)
+svc -> orm : findOne(id_tipo_equipo = id,\nid_empresa = actor.id_empresa) (sc-128)
 activate orm
 
-orm -> tent : SELECT tipo_equipo\nWHERE id_tipo_equipo = id
+orm -> tent : SELECT tipo_equipo\nWHERE id_tipo_equipo = id\nAND id_empresa = :id_empresa
 activate tent
 tent --> orm : Registro tipo_equipo
 deactivate tent

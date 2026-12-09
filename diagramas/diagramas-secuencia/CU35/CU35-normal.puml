@@ -44,9 +44,9 @@ activate ctrl
 ctrl -> svc : transicionarEstado(unitId,\nnuevoEstado, actor, observacion, diagnostico)
 activate svc
 
-svc -> orm : findOne(id_unidad, relations: tipoEquipo)
+svc -> orm : findOne(id_unidad, id_empresa = actor.id_empresa,\nrelations: tipoEquipo) (sc-128)
 activate orm
-orm -> uent : SELECT unidad_equipo\nWHERE id_unidad = :id
+orm -> uent : SELECT unidad_equipo\nWHERE id_unidad = :id\nAND id_empresa = :id_empresa
 activate uent
 uent --> orm : Datos unidad (estado actual)
 deactivate uent
