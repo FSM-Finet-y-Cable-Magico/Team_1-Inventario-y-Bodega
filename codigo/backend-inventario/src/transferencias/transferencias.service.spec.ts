@@ -187,3 +187,113 @@ describe('TransferenciasService · sc-121 aprueba el ADMIN de la empresa de dest
     expect(movimientoRepository.update).toHaveBeenCalledTimes(1);
   });
 });
+
+// sc-129: una unidad con solicitud de baja pendiente no se transfiere; si no, la
+// baja queda trabada en la empresa de origen tras aprobar la transferencia.
+describe('TransferenciasService · sc-129 unidad con baja pendiente', () => {
+  const UNIDAD = {
+    id_unidad: 13,
+    id_empresa: 1,
+    id_bodega_actual: 1,
+    serialNumber: 'DEMO-SWT-0002',
+    estado: 'En bodega',
+  };
+
+  function crear(bajasPendientes: unknown[]) {
+    const guardados: unknown[] = [];
+    const queryRunner = {
+      connect: jest.fn(),
+      startTransaction: jest.fn(),
+      commitTransaction: jest.fn(),
+      rollbackTransaction: jest.fn(),
+      release: jest.fn(),
+      manager: {
+        save: jest.fn((_e: unknown, x?: unknown) => {
+          const fila = { id_transferencia: 5, ...((x ?? _e) as object) };
+          guardados.push(fila);
+          return Promise.resolve(fila);
+        }),
+        update: jest.fn().mockResolvedValue(undefined),
+      },
+    };
+    const solicitudBajaRepo = {
+      find: jest.fn().mockResolvedValue(bajasPendientes),
+    };
+    const servicio = new TransferenciasService(
+      {
+        create: jest.fn((x: unknown) => x),
+        findOne: jest.fn().mockResolvedValue({
+          id_transferencia: 5,
+          id_empresa_origen: 1,
+          id_empresa_destino: 2,
+          id_usuario_registro: 1,
+        }),
+      } as never,
+      {
+        create: jest.fn((x: unknown) => x),
+        find: jest.fn().mockResolvedValue([
+          {
+            id_movimiento: 40,
+            id_unidad: 13,
+            referencia_id: 5,
+            tipo_movimiento: 'TRANSFERENCIA_PENDIENTE',
+            id_empresa_destino: 2,
+            id_bodega_destino: 2,
+          },
+        ]),
+      } as never,
+      { findBy: jest.fn().mockResolvedValue([UNIDAD]) } as never,
+      { create: jest.fn() } as never,
+      {
+        createQueryRunner: () => queryRunner,
+        getRepository: jest.fn(() => solicitudBajaRepo),
+      } as never,
+    );
+    return { servicio, queryRunner, guardados };
+  }
+
+  const DTO = {
+    id_empresa_destino: 2,
+    id_bodega_origen: 1,
+    id_bodega_destino: 2,
+    ids_unidades: [13],
+  };
+  const BAJA = {
+    id_solicitud: 4,
+    id_unidad: 13,
+    estado: 'Pendiente de aprobación',
+  };
+
+  it('no se registra la transferencia de una unidad con baja pendiente', async () => {
+    const { servicio, queryRunner } = crear([BAJA]);
+    await expect(
+      servicio.registrarTransferencia(DTO, ADMIN_ORIGEN),
+    ).rejects.toThrow('DEMO-SWT-0002 (solicitud #4)');
+    expect(queryRunner.startTransaction).not.toHaveBeenCalled();
+  });
+
+  it('sin baja pendiente la transferencia se registra', async () => {
+    const { servicio } = crear([]);
+    const r = (await servicio.registrarTransferencia(DTO, ADMIN_ORIGEN)) as {
+      estado: string;
+    };
+    expect(r.estado).toBe('TRANSFERENCIA_PENDIENTE');
+  });
+
+  it('no se aprueba una transferencia si la unidad tiene una baja pendiente', async () => {
+    const { servicio, queryRunner } = crear([BAJA]);
+    await expect(
+      servicio.aprobarTransferencia(5, ADMIN_DESTINO),
+    ).rejects.toThrow('solicitud de baja pendiente');
+    expect(queryRunner.manager.update).not.toHaveBeenCalled();
+  });
+
+  it('sin baja pendiente el ADMIN de destino aprueba', async () => {
+    const { servicio, queryRunner } = crear([]);
+    const r = (await servicio.aprobarTransferencia(5, ADMIN_DESTINO)) as {
+      estado: string;
+    };
+    expect(r.estado).toBe('TRANSFERENCIA_APROBADA');
+    expect(queryRunner.manager.update).toHaveBeenCalled();
+  });
+});

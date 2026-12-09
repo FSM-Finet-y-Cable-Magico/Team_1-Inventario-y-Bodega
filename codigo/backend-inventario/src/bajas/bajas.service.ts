@@ -10,6 +10,7 @@ import { SolicitudBaja } from './entities/solicitud-baja.entity';
 import { CreateBajaDto } from './dto/create-baja.dto';
 import { UnidadEquipo } from '../inventario/entities/unidad-equipo.entity';
 import { Usuario } from '../usuarios/entities/usuario.entity';
+import { MovimientoInventario } from '../transferencias/entities/movimiento-inventario.entity';
 import { UnitsService } from '../inventario/units.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { EMPRESAS } from '../companies/companies.service';
@@ -57,6 +58,8 @@ export class BajasService {
     private readonly usuarioRepository: Repository<Usuario>,
     private readonly unitsService: UnitsService,
     private readonly auditoriaService: AuditoriaService,
+    @InjectRepository(MovimientoInventario)
+    private readonly movimientoRepository: Repository<MovimientoInventario>,
   ) {}
 
   // Apoyo de CU-78
@@ -111,6 +114,26 @@ export class BajasService {
     }
   }
 
+  // sc-129: una unidad incluida en una transferencia inter-empresa pendiente no
+  // admite baja (ni solicitud ni aplicación directa). Si se aceptara, al aprobarse
+  // la transferencia la unidad pasa a la otra empresa y la solicitud queda trabada.
+  private async validarSinTransferenciaPendiente(
+    unidad: UnidadEquipo,
+  ): Promise<void> {
+    const pendiente = await this.movimientoRepository.findOne({
+      where: {
+        id_unidad: unidad.id_unidad,
+        tipo_movimiento: 'TRANSFERENCIA_PENDIENTE',
+      },
+    });
+    if (pendiente) {
+      throw new BadRequestException(
+        `El equipo [${unidad.serialNumber}] está incluido en la transferencia inter-empresa pendiente #${pendiente.referencia_id}. ` +
+          'Debe aprobarse o rechazarse antes de registrar la baja.',
+      );
+    }
+  }
+
   // CU-78 · Registrando baja definitiva de equipo
   async registrar(
     dto: CreateBajaDto,
@@ -119,6 +142,7 @@ export class BajasService {
     const descripcion = this.validarMotivo(dto.motivo, dto.descripcion_otro);
     const unidad = await this.buscarUnidad(dto.id_unidad, actor);
     this.validarEstado(unidad);
+    await this.validarSinTransferenciaPendiente(unidad);
 
     // CU-78 E2 / CU-95: garantía vigente → aviso
     const vigentes = exigirConfirmacionGarantia(
@@ -227,6 +251,7 @@ export class BajasService {
     const unidad = await this.buscarUnidad(solicitud.id_unidad, actor);
     // El estado pudo cambiar entre la solicitud y la aprobación
     this.validarEstado(unidad);
+    await this.validarSinTransferenciaPendiente(unidad);
 
     const resultado = await this.ejecutarBaja(
       unidad,

@@ -14,6 +14,7 @@ import { Usuario } from '../usuarios/entities/usuario.entity';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CreateTransferenciaDto } from './dto/create-transferencia.dto';
 import { EMPRESAS } from '../companies/companies.service';
+import { SolicitudBaja } from '../bajas/entities/solicitud-baja.entity';
 
 const ESTADO_PENDIENTE = 'TRANSFERENCIA_PENDIENTE';
 const ESTADO_APROBADA = 'TRANSFERENCIA_APROBADA';
@@ -42,6 +43,27 @@ export class TransferenciasService {
     private readonly auditoriaService: AuditoriaService,
     private readonly dataSource: DataSource,
   ) {}
+
+  // sc-129: una unidad con solicitud de baja pendiente no se transfiere. Si se
+  // transfiriera, la baja quedaría en la empresa de origen sin poder resolverse.
+  private async validarSinBajaPendiente(unidades: UnidadEquipo[]) {
+    if (unidades.length === 0) return;
+    const pendientes = await this.dataSource.getRepository(SolicitudBaja).find({
+      where: {
+        id_unidad: In(unidades.map((u) => u.id_unidad)),
+        estado: 'Pendiente de aprobación',
+      },
+    });
+    if (pendientes.length === 0) return;
+    const series = new Map(unidades.map((u) => [u.id_unidad, u.serialNumber]));
+    const detalle = pendientes
+      .map((s) => `${series.get(s.id_unidad)} (solicitud #${s.id_solicitud})`)
+      .join(', ');
+    throw new BadRequestException(
+      `Las siguientes unidades tienen una solicitud de baja pendiente y no pueden transferirse: ${detalle}. ` +
+        'Apruebe o rechace la baja antes de transferirlas.',
+    );
+  }
 
   // CU-20 · Registrando solicitud de transferencia inter-empresa
   async registrarTransferencia(
@@ -82,6 +104,7 @@ export class TransferenciasService {
         );
       }
     }
+    await this.validarSinBajaPendiente(unidades);
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -206,6 +229,8 @@ export class TransferenciasService {
           `Corríjalas o elimínelas del listado antes de aprobar.`,
       );
     }
+    // sc-129: cubre bajas pedidas antes de este cambio (cuando aún se aceptaban)
+    await this.validarSinBajaPendiente(unidades);
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();

@@ -37,6 +37,8 @@ El estado de una cabecera se **deriva** del primer movimiento (`referencia_id = 
   - Por unidad: debe pertenecer a la empresa del actor →
     `ForbiddenException('La unidad [...] no pertenece a su empresa.')`; estado debe ser `'En bodega'`;
     `id_bodega_actual` debe coincidir con `id_bodega_origen`.
+  - sc-129: ninguna unidad puede tener una `solicitud_baja` en `'Pendiente de aprobación'` →
+    `400` listando `serie (solicitud #N)`; hay que aprobar o rechazar la baja antes.
 - **Transacción (QueryRunner):** crea `Transferencia` + un `MovimientoInventario` por unidad con
   `tipo_movimiento: TRANSFERENCIA_PENDIENTE`, `cantidad: 1`, `referencia_id = id_transferencia`.
 - Audita `SOLICITAR_TRANSFERENCIA`. Respuesta: "Pendiente de aprobación del Administrador de la empresa de destino".
@@ -56,6 +58,8 @@ El estado de una cabecera se **deriva** del primer movimiento (`referencia_id = 
   `NotFoundException('No existe una transferencia pendiente con ID [...]')`.
 - **CU-21 Excepción 1:** verifica que **ninguna unidad haya cambiado de estado** desde el registro;
   si alguna no está `'En bodega'` → `BadRequestException` listando seriales con su estado actual.
+- sc-129: también rechaza (`400`) si alguna unidad tiene una baja pendiente (cubre solicitudes
+  creadas antes de este cambio). Así la baja no queda trabada en la empresa de origen.
 - **Transacción:** actualiza cada movimiento a `TRANSFERENCIA_APROBADA` y **cambia la unidad**:
   `id_empresa = id_empresa_destino`, `id_bodega_actual = id_bodega_destino`.
 - Audita `APROBAR_TRANSFERENCIA`.

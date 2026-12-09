@@ -57,6 +57,7 @@ La constante vive en `bajas.service.ts` (`MOTIVOS_BAJA`) y se replica en el fron
 | — | Motivo fuera de la lista cerrada | `400` — `El motivo de baja seleccionado no es válido. Opciones permitidas: ...` |
 | — | Ya existe una solicitud pendiente para esa unidad | `409` |
 | — | Solicitud ya resuelta al aprobar/rechazar | `409` |
+| — | sc-129: la unidad está en una transferencia inter-empresa pendiente (al registrar o al aprobar) | `400` — `El equipo [serie] está incluido en la transferencia inter-empresa pendiente #N. Debe aprobarse o rechazarse antes de registrar la baja.` |
 
 ## 6. Auditoría
 

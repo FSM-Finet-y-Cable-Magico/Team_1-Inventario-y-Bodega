@@ -19,6 +19,8 @@ const TECNICO: ActorJwt = {
 function crearServicio(
   unidad: Record<string, unknown>,
   solicitudPendiente: unknown = null,
+  // sc-129: movimiento TRANSFERENCIA_PENDIENTE de la unidad (null = ninguna)
+  transferenciaPendiente: unknown = null,
 ) {
   const solicitudRepository: Doble = {
     findOne: jest.fn().mockResolvedValue(solicitudPendiente),
@@ -43,12 +45,17 @@ function crearServicio(
     create: jest.fn().mockResolvedValue(undefined),
   };
 
+  const movimientoRepository: Doble = {
+    findOne: jest.fn().mockResolvedValue(transferenciaPendiente),
+  };
+
   const service = new BajasService(
     solicitudRepository as never,
     unidadRepository as never,
     usuarioRepository as never,
     unitsService as never,
     auditoriaService as never,
+    movimientoRepository as never,
   );
   return { service, solicitudRepository, unitsService, auditoriaService };
 }
@@ -179,5 +186,57 @@ describe('BajasService (CU-78)', () => {
     );
     expect(resultado.estado).toBe('Rechazada');
     expect(unitsService.transicionarEstado).not.toHaveBeenCalled();
+  });
+
+  // sc-129: baja de una unidad incluida en una transferencia pendiente
+  describe('sc-129 · unidad en transferencia inter-empresa pendiente', () => {
+    const TRANSFERENCIA = {
+      id_unidad: 5,
+      tipo_movimiento: 'TRANSFERENCIA_PENDIENTE',
+      referencia_id: 12,
+    };
+
+    it('el técnico no puede solicitar la baja (400) y no se crea solicitud', async () => {
+      const { service, solicitudRepository } = crearServicio(
+        UNIDAD_EN_BODEGA,
+        null,
+        TRANSFERENCIA,
+      );
+      await expect(
+        service.registrar({ id_unidad: 5, motivo: 'Obsolescencia' }, TECNICO),
+      ).rejects.toThrow('transferencia inter-empresa pendiente #12');
+      expect(solicitudRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('el Administrador tampoco aplica la baja directa', async () => {
+      const { service, unitsService } = crearServicio(
+        UNIDAD_EN_BODEGA,
+        null,
+        TRANSFERENCIA,
+      );
+      await expect(
+        service.registrar({ id_unidad: 5, motivo: 'Obsolescencia' }, ADMIN),
+      ).rejects.toThrow('transferencia inter-empresa pendiente #12');
+      expect(unitsService.transicionarEstado).not.toHaveBeenCalled();
+    });
+
+    it('una solicitud previa no se aprueba mientras la transferencia siga pendiente', async () => {
+      const { service, unitsService } = crearServicio(
+        UNIDAD_EN_BODEGA,
+        {
+          id_solicitud: 4,
+          id_unidad: 5,
+          id_empresa: 1,
+          estado: BAJA_PENDIENTE,
+          motivo: 'Obsolescencia',
+          motivo_otro: null,
+        },
+        TRANSFERENCIA,
+      );
+      await expect(service.aprobar(4, ADMIN)).rejects.toThrow(
+        'transferencia inter-empresa pendiente #12',
+      );
+      expect(unitsService.transicionarEstado).not.toHaveBeenCalled();
+    });
   });
 });
