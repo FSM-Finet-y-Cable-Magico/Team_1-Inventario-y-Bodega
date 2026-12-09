@@ -574,11 +574,20 @@ export class UnitsService {
       );
     }
 
+    // sc-128: solo unidades de la empresa del actor (aislamiento por empresa).
+    // Una unidad de la otra empresa responde igual que una inexistente.
+    const idEmpresaActor = (actor as { id_empresa?: number } | undefined)
+      ?.id_empresa;
+    if (idEmpresaActor == null) {
+      throw new NotFoundException('El equipo solicitado no existe.');
+    }
     const unidad = await this.unitRepository.findOne({
-      where: { id_unidad: unitId },
+      where: { id_unidad: unitId, id_empresa: idEmpresaActor },
       relations: { tipoEquipo: true },
     });
-    if (!unidad) throw new NotFoundException('El equipo solicitado no existe.');
+    if (!unidad) {
+      throw new NotFoundException('El equipo solicitado no existe.');
+    }
 
     const estadoOrigen = unidad.estado;
 

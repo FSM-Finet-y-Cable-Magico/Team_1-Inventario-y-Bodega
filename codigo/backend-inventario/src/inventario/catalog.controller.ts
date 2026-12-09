@@ -143,7 +143,13 @@ export class CatalogController {
       storage: diskStorage({
         destination: './uploads/fichas_tecnicas',
         filename: (req, file, cb) => {
-          cb(null, `${req.params.id}${extname(file.originalname)}`);
+          // sc-128: nombre único por subida; antes era `${id}.pdf` y una subida
+          // a un tipo de otra empresa pisaba su archivo antes de validar.
+          // El archivo anterior del tipo se borra al asociar el nuevo.
+          cb(
+            null,
+            `${req.params.id}-${Date.now()}${extname(file.originalname)}`,
+          );
         },
       }),
       limits: { fileSize: 5 * 1024 * 1024 },
@@ -160,7 +166,11 @@ export class CatalogController {
       },
     }),
   )
-  async subirFichaPdf(@Param('id') id: string, @UploadedFile() file: any) {
+  async subirFichaPdf(
+    @Param('id') id: string,
+    @UploadedFile() file: any,
+    @CurrentUser() actor: { id_empresa: number },
+  ) {
     if (!file) {
       throw new BadRequestException('Archivo PDF no recibido.');
     }
@@ -169,6 +179,7 @@ export class CatalogController {
       id,
       file.path,
       file.originalname,
+      actor.id_empresa,
     );
   }
 }
