@@ -1,0 +1,72 @@
+@startuml CU20-exc-baja-pendiente
+title CU-20 — Registrando solicitud de transferencia inter-empresa\n(excepción: unidad con solicitud de baja pendiente · sc-129)
+
+skinparam style strictuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+<style>
+sequenceDiagram {
+  participant {
+    margin 25
+  }
+  actor {
+    margin 20
+  }
+}
+</style>
+skinparam sequence {
+  MessageAlign center
+  LifeLineBorderColor black
+}
+hide footbox
+
+actor "Usuario" as user
+participant "V_Transferencias" as view
+participant "C_TransferenciasController" as ctrl
+participant "C_TransferenciasService" as svc
+participant "C_TypeORM" as orm
+participant "unidad_equipo" as uent
+participant "solicitud_baja" as sbaja
+
+user -> view : Solicita transferir una unidad\ncon baja pendiente
+activate view
+
+view -> ctrl : POST /transferencias\n{ CreateTransferenciaDto }
+activate ctrl
+
+ctrl -> svc : registrarTransferencia(dto, req.user)
+activate svc
+
+svc -> orm : findBy({ id_unidad: In(dto.ids_unidades) })
+activate orm
+orm -> uent : SELECT unidad_equipo\nWHERE id_unidad IN (...)
+activate uent
+uent --> orm : unidades (En bodega, bodega de origen)
+deactivate uent
+orm --> svc : unidades[]
+deactivate orm
+
+svc -> svc : Verifica empresa, estado y bodega: OK
+activate svc
+deactivate svc
+
+svc -> orm : find(solicitud_baja WHERE id_unidad IN (...)\nAND estado = 'Pendiente de aprobación')
+activate orm
+orm -> sbaja : SELECT solicitud_baja
+activate sbaja
+sbaja --> orm : [solicitud #N]
+deactivate sbaja
+orm --> svc : bajas pendientes
+deactivate orm
+
+svc --> ctrl : throw BadRequestException('[serie] (solicitud #N)\ntiene baja pendiente; apruebe o rechace\nla baja antes de transferir')
+deactivate svc
+
+ctrl --> view : 400 Bad Request
+deactivate ctrl
+
+view --> user : Muestra el error con la serie\ny la solicitud de baja
+deactivate view
+
+@enduml
