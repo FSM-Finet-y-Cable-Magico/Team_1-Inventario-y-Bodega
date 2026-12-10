@@ -10,6 +10,7 @@
 	import type {
 		AnalisisImportacion,
 		CampoImportacion,
+		ItemImportado,
 		MapeoImportacion,
 		OpcionesImportacion,
 		ValidacionImportacion
@@ -17,6 +18,8 @@
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import SearchInput from '$lib/components/SearchInput.svelte';
+	import Pagination from '$lib/components/Pagination.svelte';
 	import { ArrowLeft, Download, Upload } from '@lucide/svelte';
 
 	// sc-120: importación masiva de inventario desde planilla (Excel/CSV).
@@ -26,7 +29,7 @@
 	let archivo = $state<File | null>(null);
 	let analisis = $state<AnalisisImportacion | null>(null);
 	let mapeo = $state<MapeoImportacion>({});
-	let opciones = $state<OpcionesImportacion>({ formato_fecha: null, serie_mayusculas: false, mac_unificar: false });
+	let opciones = $state<OpcionesImportacion>({ serie_mayusculas: false, serie_rellenar_ceros: false, mac_unificar: false });
 	let validacion = $state<ValidacionImportacion | null>(null);
 	let soloErrores = $state(false);
 	let cargando = $state(false);
@@ -38,6 +41,43 @@
 		validacion ? validacion.filas.filter((f) => !soloErrores || f.errores.length > 0) : []
 	);
 
+	// sc-156: vista del inventario que entró con la importación. Se pagina en el
+	// navegador (hasta 2.000 filas) y la tabla vive en un contenedor con scroll
+	// propio y encabezado fijo, así no rompe la pantalla con importaciones grandes.
+	const POR_PAGINA = 25;
+	let importados = $state<ItemImportado[]>([]);
+	let buscarImportado = $state('');
+	let filtroTipo = $state('');
+	let filtroBodega = $state('');
+	let paginaImportados = $state(1);
+
+	const tiposImportados = $derived([...new Set(importados.map((i) => i.tipo_equipo))].sort());
+	const bodegasImportadas = $derived([...new Set(importados.map((i) => i.bodega))].sort());
+	const totalesImportados = $derived({
+		unidades: importados.filter((i) => i.clase === 'unidad').length,
+		consumibles: importados.filter((i) => i.clase === 'consumible').length,
+		cantidad: importados.filter((i) => i.clase === 'consumible').reduce((s, i) => s + i.cantidad, 0)
+	});
+	const importadosFiltrados = $derived.by(() => {
+		const q = buscarImportado.trim().toLowerCase();
+		return importados.filter(
+			(i) =>
+				(!filtroTipo || i.tipo_equipo === filtroTipo) &&
+				(!filtroBodega || i.bodega === filtroBodega) &&
+				(!q ||
+					[i.numero_serie, i.tipo_equipo, i.modelo, i.bodega, i.mac_address]
+						.some((v) => v?.toLowerCase().includes(q)))
+		);
+	});
+	const importadosPagina = $derived(
+		importadosFiltrados.slice((paginaImportados - 1) * POR_PAGINA, paginaImportados * POR_PAGINA)
+	);
+
+	function filtrarImportados(cambio: () => void) {
+		cambio();
+		paginaImportados = 1;
+	}
+
 	function elegirArchivo(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
 		archivo = input.files?.[0] ?? null;
@@ -45,6 +85,7 @@
 		validacion = null;
 		error = '';
 		exito = '';
+		importados = [];
 	}
 
 	async function descargar(formato: 'csv' | 'xlsx') {
@@ -122,6 +163,11 @@
 		try {
 			const r = await confirmarImportacion(archivo, mapeo, opciones);
 			exito = r.message;
+			importados = r.data.importados ?? [];
+			buscarImportado = '';
+			filtroTipo = '';
+			filtroBodega = '';
+			paginaImportados = 1;
 			analisis = null;
 			validacion = null;
 			archivo = null;
@@ -165,6 +211,104 @@
 			<div class="bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-md p-4 text-sm mb-4">
 				{exito}
 				<button class="ml-2 font-medium underline" onclick={() => goto('/unidades')}>Ver unidades</button>
+			</div>
+		{/if}
+
+		<!-- sc-156: inventario importado -->
+		{#if importados.length > 0}
+			<div class="bg-white rounded-lg border border-border p-4 mb-4">
+				<h2 class="text-base font-semibold text-foreground mb-3">Inventario importado</h2>
+				<div class="flex flex-wrap gap-3 text-sm mb-3">
+					<Badge>{importados.length} registro(s)</Badge>
+					<Badge variant="success">{totalesImportados.unidades} unidad(es) con serie</Badge>
+					<Badge variant="info">
+						{totalesImportados.consumibles} consumible(s) (+{totalesImportados.cantidad})
+					</Badge>
+				</div>
+				<div class="flex flex-wrap items-center gap-3 mb-3">
+					<div class="w-full sm:w-72">
+						<SearchInput
+							value={buscarImportado}
+							placeholder="Buscar serie, modelo, MAC..."
+							onsearch={(v: string) => filtrarImportados(() => (buscarImportado = v))}
+						/>
+					</div>
+					<select
+						value={filtroTipo}
+						onchange={(e) => filtrarImportados(() => (filtroTipo = (e.currentTarget as HTMLSelectElement).value))}
+						class="px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white"
+					>
+						<option value="">Todos los tipos</option>
+						{#each tiposImportados as t}<option value={t}>{t}</option>{/each}
+					</select>
+					<select
+						value={filtroBodega}
+						onchange={(e) => filtrarImportados(() => (filtroBodega = (e.currentTarget as HTMLSelectElement).value))}
+						class="px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white"
+					>
+						<option value="">Todas las bodegas</option>
+						{#each bodegasImportadas as b}<option value={b}>{b}</option>{/each}
+					</select>
+					{#if importadosFiltrados.length !== importados.length}
+						<span class="text-sm text-muted">{importadosFiltrados.length} coincidencia(s)</span>
+					{/if}
+				</div>
+
+				<div class="overflow-auto max-h-[60vh] border border-border rounded-md">
+					<table class="w-full text-sm">
+						<thead class="sticky top-0 z-10 bg-surface">
+							<tr class="border-b border-border">
+								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Fila</th>
+								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Serie / cantidad</th>
+								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Tipo</th>
+								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Modelo</th>
+								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Bodega</th>
+								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Estado / stock</th>
+								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Adquisición</th>
+								<th class="px-4 py-3"></th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each importadosPagina as item, i (item.fila)}
+								<tr class="border-b border-border {i % 2 === 0 ? 'bg-white' : 'bg-surface/30'}">
+									<td class="px-4 py-3 text-muted">{item.fila}</td>
+									<td class="px-4 py-3 font-mono whitespace-nowrap">
+										{#if item.clase === 'unidad'}
+											{item.numero_serie}
+											{#if item.mac_address}<div class="text-xs text-muted">{item.mac_address}</div>{/if}
+										{:else}
+											+{item.cantidad} {item.unidad_medida ?? ''}
+										{/if}
+									</td>
+									<td class="px-4 py-3 text-foreground">{item.tipo_equipo}</td>
+									<td class="px-4 py-3 text-foreground">{item.modelo ?? '-'}</td>
+									<td class="px-4 py-3 text-foreground">{item.bodega}</td>
+									<td class="px-4 py-3 whitespace-nowrap">
+										{#if item.clase === 'unidad'}
+											<Badge variant="success">{item.estado}</Badge>
+										{:else}
+											<span class="text-foreground">{item.stock_anterior} → {item.stock_resultante}</span>
+										{/if}
+									</td>
+									<td class="px-4 py-3 text-foreground whitespace-nowrap">{item.fecha_adquisicion ?? '-'}</td>
+									<td class="px-4 py-3 text-right">
+										{#if item.id_unidad}
+											<Button variant="ghost" size="sm" onclick={() => goto(`/unidades/${item.id_unidad}`)}>Ver ficha</Button>
+										{/if}
+									</td>
+								</tr>
+							{:else}
+								<tr><td colspan="8" class="px-4 py-6 text-center text-muted">Sin coincidencias.</td></tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				<Pagination
+					page={paginaImportados}
+					total={importadosFiltrados.length}
+					limit={POR_PAGINA}
+					onpagechange={(p: number) => (paginaImportados = p)}
+				/>
 			</div>
 		{/if}
 
@@ -251,23 +395,11 @@
 					</table>
 				</div>
 
-				<div class="flex flex-wrap items-center gap-6 mt-4 text-sm">
-					<label class="flex items-center gap-2">
-						<span class="text-muted">Formato de fecha</span>
-						<select
-							value={opciones.formato_fecha ?? ''}
-							onchange={(e) =>
-								cambiarOpciones({
-									formato_fecha: ((e.currentTarget as HTMLSelectElement).value || null) as OpcionesImportacion['formato_fecha']
-								})}
-							class="px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white"
-						>
-							<option value="">Automático (AAAA-MM-DD o DD/MM/AAAA)</option>
-							<option value="AAAA-MM-DD">AAAA-MM-DD</option>
-							<option value="DD/MM/AAAA">DD/MM/AAAA</option>
-							<option value="MM/DD/AAAA">MM/DD/AAAA</option>
-						</select>
-					</label>
+				<p class="text-sm text-muted mt-4">
+					Las fechas se reconocen solas (AAAA-MM-DD, DD/MM/AAAA, DD-MM-AAAA, años de 2 dígitos o fechas de Excel;
+					siempre día antes que mes). Marque los ajustes que quiere aplicar a su planilla:
+				</p>
+				<div class="flex flex-wrap items-center gap-6 mt-2 text-sm">
 					<label class="flex items-center gap-2">
 						<input
 							type="checkbox"
@@ -275,6 +407,14 @@
 							onchange={(e) => cambiarOpciones({ serie_mayusculas: (e.currentTarget as HTMLInputElement).checked })}
 						/>
 						<span>Pasar números de serie a mayúsculas</span>
+					</label>
+					<label class="flex items-center gap-2">
+						<input
+							type="checkbox"
+							checked={opciones.serie_rellenar_ceros}
+							onchange={(e) => cambiarOpciones({ serie_rellenar_ceros: (e.currentTarget as HTMLInputElement).checked })}
+						/>
+						<span>Rellenar series cortas con ceros a la izquierda (X1 → 00X1)</span>
 					</label>
 					<label class="flex items-center gap-2">
 						<input

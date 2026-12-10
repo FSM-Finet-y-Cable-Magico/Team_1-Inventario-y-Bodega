@@ -21,12 +21,9 @@ import {
   mapeoAutomatico,
 } from './campos';
 import { leerPlanilla, PlanillaLeida } from './parser';
+import { MapeoLlmService } from './mapeo-llm.service';
 import {
-  FORMATOS_FECHA,
-  FormatoFecha,
-  MapeoLlmService,
-} from './mapeo-llm.service';
-import {
+  ajustarSerie,
   ContextoValidacion,
   ESTADO_INICIAL,
   UnidadExistente,
@@ -37,6 +34,24 @@ import {
   ResultadoValidacion,
   validarFilas,
 } from './validacion';
+
+// sc-156: lo que quedó en el inventario tras confirmar (vista del resultado)
+export interface ItemImportado {
+  fila: number;
+  clase: 'unidad' | 'consumible';
+  id_unidad: number | null;
+  numero_serie: string | null;
+  tipo_equipo: string;
+  modelo: string | null;
+  bodega: string;
+  estado: string | null;
+  fecha_adquisicion: string | null;
+  mac_address: string | null;
+  cantidad: number;
+  unidad_medida: string | null;
+  stock_anterior: number | null;
+  stock_resultante: number | null;
+}
 
 export interface ActorImportacion {
   id_usuario: number;
@@ -109,7 +124,6 @@ export class ImportacionInventarioService {
       (c) => !Object.values(mapeo).includes(c),
     );
     const camposLibres = CAMPOS_IMPORTACION.filter((c) => !mapeo[c]);
-    let formatoFecha: FormatoFecha | null = null;
     let aviso: string | null = null;
     let usado = false;
     let modelo: string | null = null;
@@ -121,7 +135,6 @@ export class ImportacionInventarioService {
       modelo = r.modelo;
       if (r.sugerencia) {
         usado = true;
-        formatoFecha = r.sugerencia.formato_fecha;
         for (const campo of camposLibres) {
           const columna = r.sugerencia.mapeo[campo];
           if (columna && !Object.values(mapeo).includes(columna)) {
@@ -141,7 +154,7 @@ export class ImportacionInventarioService {
         muestra: planilla.filas.slice(0, FILAS_VISTA_PREVIA_ANALISIS),
         mapeo,
         origen_mapeo: origen,
-        opciones: { ...OPCIONES_POR_DEFECTO, formato_fecha: formatoFecha },
+        opciones: { ...OPCIONES_POR_DEFECTO },
         campos: DEFINICION_CAMPOS.map(
           ({ campo, etiqueta, descripcion, obligatorio }) => ({
             campo,
@@ -222,6 +235,7 @@ export class ImportacionInventarioService {
     const nombreArchivo = archivo!.originalname;
     const ahora = new Date();
     const motivo = `Importación masiva desde planilla "${nombreArchivo}"`;
+    const importados: ItemImportado[] = [];
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -233,11 +247,37 @@ export class ImportacionInventarioService {
         // Filas omitidas (serie ya registrada) no se guardan ni modifican nada
         if (fila.omitida || !fila.datos) continue;
         const d = fila.datos;
+        const base = {
+          fila: fila.fila,
+          tipo_equipo: d.tipo_equipo,
+          bodega: d.bodega,
+          unidad_medida: d.unidad_medida,
+        };
         if (d.clase === 'unidad') {
-          await this.guardarUnidad(m, d, fila.fila, actor, motivo, ahora);
+          const idUnidad = await this.guardarUnidad(
+            m,
+            d,
+            fila.fila,
+            actor,
+            motivo,
+            ahora,
+          );
           unidades++;
+          importados.push({
+            ...base,
+            clase: 'unidad',
+            id_unidad: idUnidad,
+            numero_serie: d.numero_serie,
+            modelo: d.modelo,
+            estado: ESTADO_INICIAL,
+            fecha_adquisicion: d.fecha_adquisicion,
+            mac_address: d.mac_address,
+            cantidad: 1,
+            stock_anterior: null,
+            stock_resultante: null,
+          });
         } else {
-          await this.sumarConsumible(
+          const resultante = await this.sumarConsumible(
             m,
             d,
             fila.fila,
@@ -246,6 +286,19 @@ export class ImportacionInventarioService {
             nombreArchivo,
           );
           consumibles++;
+          importados.push({
+            ...base,
+            clase: 'consumible',
+            id_unidad: null,
+            numero_serie: null,
+            modelo: null,
+            estado: null,
+            fecha_adquisicion: null,
+            mac_address: null,
+            cantidad: d.cantidad,
+            stock_anterior: d.stock_actual,
+            stock_resultante: resultante,
+          });
         }
       }
       await m.save(
@@ -282,7 +335,8 @@ export class ImportacionInventarioService {
 
     return {
       success: true,
-      data: { resumen: resultado.resumen },
+      // sc-156: el inventario que entró con esta importación
+      data: { resumen: resultado.resumen, importados },
       message: `Importación completada: ${resultado.resumen.unidades} unidad(es) y ${resultado.resumen.consumibles} línea(s) de consumibles. ${resultado.resumen.omitidas} fila(s) omitidas (ya existían o sin cambios).`,
     };
   }
@@ -294,7 +348,7 @@ export class ImportacionInventarioService {
     actor: ActorImportacion,
     motivo: string,
     ahora: Date,
-  ) {
+  ): Promise<number> {
     const unidad = await m.save(
       m.create(UnidadEquipo, {
         id_tipo_equipo: d.id_tipo_equipo,
@@ -352,6 +406,7 @@ export class ImportacionInventarioService {
         },
       }),
     );
+    return unidad.id_unidad;
   }
 
   private async sumarConsumible(
@@ -361,7 +416,7 @@ export class ImportacionInventarioService {
     actor: ActorImportacion,
     ahora: Date,
     nombreArchivo: string,
-  ) {
+  ): Promise<number> {
     let stock = await m.findOne(StockConsumible, {
       where: { id_tipo_equipo: d.id_tipo_equipo, id_bodega: d.id_bodega },
       lock: { mode: 'pessimistic_write' },
@@ -410,6 +465,7 @@ export class ImportacionInventarioService {
         },
       }),
     );
+    return Number(stock.cantidad_disponible);
   }
 
   private async leer(
@@ -476,8 +532,7 @@ export class ImportacionInventarioService {
       iSerie < 0
         ? []
         : planilla.filas
-            .map((f) => f[iSerie].trim())
-            .map((s) => (opciones.serie_mayusculas ? s.toUpperCase() : s))
+            .map((f) => ajustarSerie(f[iSerie] ?? '', opciones))
             .filter((s) => s);
     const macs =
       iMac < 0
@@ -589,17 +644,11 @@ export function interpretarMapeo(valor: unknown): Mapeo {
 
 export function interpretarOpciones(valor: unknown): OpcionesNormalizacion {
   const crudo = parsearJson(valor, 'opciones') as Record<string, unknown>;
-  const formato = crudo?.formato_fecha;
-  if (
-    formato !== undefined &&
-    formato !== null &&
-    !FORMATOS_FECHA.includes(formato as FormatoFecha)
-  ) {
-    throw new BadRequestException('Formato de fecha no soportado.');
-  }
+  // sc-156: las fechas se reconocen solas; un formato_fecha enviado por un
+  // cliente anterior se ignora
   return {
-    formato_fecha: (formato as FormatoFecha) ?? null,
     serie_mayusculas: crudo?.serie_mayusculas === true,
+    serie_rellenar_ceros: crudo?.serie_rellenar_ceros === true,
     mac_unificar: crudo?.mac_unificar === true,
   };
 }
