@@ -5,7 +5,8 @@ import { normalizarTexto } from './campos';
 // palabras genéricas ("Bodega", "de") y errores de tipeo menores.
 //
 // Reglas, en orden:
-//  1. igual sin tildes/mayúsculas/signos ("bodega-finet central" = "Bodega Finet Central")
+//  1. igual sin tildes/mayúsculas/signos ("bodega-finet central" = "Bodega Finet Central"):
+//     se toma como exacta
 //  2. igual sin palabras genéricas ("Central" = "Bodega Central")
 //  3. todas las palabras del texto están en UN solo candidato ("Finet Central")
 //  4. error de tipeo menor (distancia de edición ≤ 20 % del largo, mínimo 1)
@@ -96,8 +97,10 @@ export function buscarCoincidencia<T>(
   // 1. sin signos ni espacios
   const comp = compacto(texto);
   if (!comp) return { tipo: 'ninguna', sugerencia: null };
-  const r1 = unico(candidatos.filter((c) => compacto(nombre(c)) === comp));
-  if (r1) return r1;
+  // Solo cambian mayúsculas, tildes, signos o espacios: es el mismo nombre
+  const r1 = candidatos.filter((c) => compacto(nombre(c)) === comp);
+  if (r1.length === 1) return { tipo: 'exacta', item: r1[0] };
+  if (r1.length > 1) return { tipo: 'ambigua', opciones: r1 };
 
   const num = numeros(texto);
   const mismosNumeros = candidatos.filter((c) => numeros(nombre(c)) === num);
@@ -143,11 +146,21 @@ export function buscarCoincidencia<T>(
   }
 
   // Sin coincidencia: se sugiere el más parecido si no está demasiado lejos
-  const todos = candidatos
-    .map((c) => ({ c, d: distanciaEdicion(comp, compacto(nombre(c))) }))
+  // (comparando sin palabras genéricas: "Bodega Sur" no se parece a
+  // "Bodega Norte" solo por compartir "Bodega")
+  const base = sigTexto || comp;
+  const todos = mismosNumeros
+    .map((c) => ({
+      c,
+      d: distanciaEdicion(
+        base,
+        sigTexto ? significativas(nombre(c)).join('') : compacto(nombre(c)),
+      ),
+    }))
     .sort((a, b) => a.d - b.d);
   const sugerencia =
-    todos.length > 0 && todos[0].d <= Math.max(2, Math.floor(comp.length * 0.4))
+    todos.length > 0 &&
+    todos[0].d <= Math.max(2, Math.floor(base.length * 0.34))
       ? todos[0].c
       : null;
   return { tipo: 'ninguna', sugerencia };

@@ -20,6 +20,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import SearchInput from '$lib/components/SearchInput.svelte';
 	import Pagination from '$lib/components/Pagination.svelte';
 	import { ArrowLeft, Download, Upload } from '@lucide/svelte';
@@ -47,6 +48,34 @@
 		'Otro'
 	];
 	const pendientes = $derived(validacion?.valores_a_resolver.filter((x) => x.error).length ?? 0);
+
+	// sc-158: bodegas que no calzan exacto se confirman de a una en un modal:
+	// "No encontramos la bodega X. ¿Se refiere a Y?" → asignar o dejar sin importar.
+	// Las que no se parecen a ninguna solo se avisan (esas filas no se importan).
+	let colaBodegas = $state<ValorAResolverImportacion[]>([]);
+	let bodegasAvisadas = new Set<string>();
+	let decisionesEnCola = false;
+	const bodegaEnModal = $derived(colaBodegas[0] ?? null);
+
+	function abrirModalBodegas(r: ValidacionImportacion) {
+		colaBodegas = r.valores_a_resolver.filter(
+			(v) =>
+				v.campo === 'bodega' &&
+				(v.origen === 'pendiente' || (v.candidatos.length === 0 && !bodegasAvisadas.has(v.valor)))
+		);
+		for (const v of colaBodegas) if (v.candidatos.length === 0) bodegasAvisadas.add(v.valor);
+		decisionesEnCola = false;
+	}
+
+	function decidirBodega(v: ValorAResolverImportacion, decision: { accion: 'existente'; id: number } | { accion: 'omitir' } | null) {
+		if (decision) {
+			resoluciones = { ...resoluciones, bodegas: { ...resoluciones.bodegas, [v.valor]: decision } };
+			decisionesEnCola = true;
+		}
+		colaBodegas = colaBodegas.slice(1);
+		// al terminar la cola se vuelve a validar con lo decidido
+		if (colaBodegas.length === 0 && decisionesEnCola) validar();
+	}
 	let soloErrores = $state(false);
 	let cargando = $state(false);
 	let error = $state('');
@@ -101,6 +130,8 @@
 		validacion = null;
 		resoluciones = { tipos: {}, bodegas: {} };
 		resolucionesSinAplicar = false;
+		bodegasAvisadas = new Set();
+		colaBodegas = [];
 		error = '';
 		exito = '';
 		importados = [];
@@ -144,7 +175,7 @@
 
 	// sc-158: valor del select de un valor a resolver ("e:<id>", "crear" o "")
 	function eleccionDe(v: ValorAResolverImportacion): string {
-		if (!v.resolucion) return '';
+		if (!v.resolucion || v.resolucion.accion === 'omitir') return '';
 		return v.resolucion.accion === 'crear' ? 'crear' : `e:${v.resolucion.id}`;
 	}
 
@@ -226,6 +257,7 @@
 			const r = await validarImportacion(archivo, mapeo, opciones, resoluciones);
 			validacion = r.data;
 			resolucionesSinAplicar = false;
+			abrirModalBodegas(r.data);
 			soloErrores = r.data.resumen.con_error > 0;
 		} catch (err) {
 			validacion = null;
@@ -565,7 +597,7 @@
 						</div>
 						<p class="text-xs text-muted mb-3">
 							Estos tipos de equipo y bodegas no calzan exacto con el sistema. Revise a qué corresponde cada uno (se
-							aplica a todas sus filas) y vuelva a validar.
+							aplica a todas sus filas). Las bodegas no se crean desde aquí: si no existen, esas filas no se importan.
 						</p>
 						<div class="overflow-auto max-h-[50vh]">
 							<table class="w-full text-sm">
@@ -587,6 +619,24 @@
 												<div class="text-xs text-muted">{v.filas} fila(s)</div>
 											</td>
 											<td class="px-3 py-2">
+												{#if v.campo === 'bodega'}
+													<div class="flex flex-wrap items-center gap-2">
+														{#if v.resolucion?.accion === 'omitir'}
+															<span class="text-foreground">No se importan</span>
+															<Badge variant="warning">{v.candidatos.length === 0 ? 'No existe' : 'Decidido'}</Badge>
+														{:else if v.origen === 'usuario' && v.resolucion?.accion === 'existente'}
+															<span class="text-foreground">{v.resolucion.nombre}</span>
+															<Badge>Confirmada</Badge>
+														{:else}
+															<span class="text-muted">Sin confirmar</span>
+														{/if}
+														{#if v.candidatos.length > 0}
+															<Button variant="ghost" size="sm" onclick={() => (colaBodegas = [v])}>
+																{v.origen === 'pendiente' ? 'Confirmar' : 'Cambiar'}
+															</Button>
+														{/if}
+													</div>
+												{:else}
 												<div class="flex flex-wrap items-center gap-2">
 													<select
 														value={eleccionDe(v)}
@@ -597,11 +647,7 @@
 														{#each v.candidatos as c}
 															<option value={`e:${c.id}`}>{c.nombre} ({c.puntaje}% parecido)</option>
 														{/each}
-														{#if v.campo === 'tipo_equipo'}
-															<option value="crear">+ Crear tipo nuevo en el catálogo</option>
-														{:else}
-															<option value="crear" disabled>+ Crear bodega nueva (no habilitado)</option>
-														{/if}
+														<option value="crear">+ Crear tipo nuevo en el catálogo</option>
 													</select>
 													{#if v.origen === 'automatica' && v.resolucion}
 														<Badge variant="info">Sugerida</Badge>
@@ -654,8 +700,13 @@
 														</div>
 													{/if}
 												{/if}
+												{/if}
 												{#if v.error}
 													<div class="text-xs text-destructive mt-1">{v.error}</div>
+												{:else if v.campo === 'bodega' && v.resolucion?.accion === 'omitir' && v.candidatos.length === 0}
+													<div class="text-xs text-amber-700 mt-1">
+														No existe en su empresa: créela primero en Bodegas o corrija la planilla.
+													</div>
 												{/if}
 											</td>
 										</tr>
@@ -748,3 +799,41 @@
 	onconfirm={confirmar}
 	oncancel={() => (mostrarConfirmar = false)}
 />
+
+<!-- sc-158: confirmación de bodegas que no calzan exacto -->
+<Modal title="Bodega no encontrada" open={!!bodegaEnModal} onclose={() => decidirBodega(bodegaEnModal!, null)}>
+	{#if bodegaEnModal}
+		<p class="text-sm text-foreground mb-1">
+			No encontramos la bodega <strong>"{bodegaEnModal.valor}"</strong>
+			({bodegaEnModal.filas} fila{bodegaEnModal.filas === 1 ? '' : 's'}).
+		</p>
+		{#if bodegaEnModal.candidatos.length === 0}
+			<p class="text-sm text-muted mb-4">
+				No hay ninguna bodega parecida en su empresa, así que esas filas <strong>no se importarán</strong>. Créela
+				primero en Bodegas o corrija la planilla; el resto de la planilla sí se puede importar.
+			</p>
+			<div class="flex justify-end">
+				<Button onclick={() => decidirBodega(bodegaEnModal!, null)}>Entendido</Button>
+			</div>
+		{:else}
+			<p class="text-sm text-muted mb-4">
+				{bodegaEnModal.candidatos.length === 1 ? '¿Se refiere a esta bodega?' : '¿Se refiere a alguna de estas bodegas?'}
+			</p>
+			<div class="flex flex-col gap-2 mb-4">
+				{#each bodegaEnModal.candidatos as c}
+					<Button
+						variant="secondary"
+						onclick={() => decidirBodega(bodegaEnModal!, { accion: 'existente', id: c.id })}
+					>
+						Sí, asignar a "{c.nombre}" ({c.puntaje}% parecido)
+					</Button>
+				{/each}
+			</div>
+			<div class="flex justify-end">
+				<Button variant="ghost" onclick={() => decidirBodega(bodegaEnModal!, { accion: 'omitir' })}>
+					No, dejar esas filas sin importar
+				</Button>
+			</div>
+		{/if}
+	{/if}
+</Modal>

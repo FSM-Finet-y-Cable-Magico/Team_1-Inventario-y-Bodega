@@ -1011,7 +1011,8 @@ export interface ResumenImportacion {
 export type ResolucionTipoImportacion =
 	| { accion: 'existente'; id: number }
 	| { accion: 'crear'; nombre: string; categoria?: string; marca?: string; modelo?: string };
-export type ResolucionBodegaImportacion = { accion: 'existente'; id: number } | { accion: 'crear'; nombre: string };
+// sc-158: las bodegas no se crean desde la importación
+export type ResolucionBodegaImportacion = { accion: 'existente'; id: number } | { accion: 'omitir' };
 export interface ResolucionesImportacion {
 	tipos: Record<string, ResolucionTipoImportacion>;
 	bodegas: Record<string, ResolucionBodegaImportacion>;
@@ -1023,6 +1024,7 @@ export interface ValorAResolverImportacion {
 	origen: 'automatica' | 'usuario' | 'pendiente';
 	resolucion:
 		| { accion: 'existente'; id: number; nombre: string }
+		| { accion: 'omitir' }
 		| {
 				accion: 'crear';
 				nombre: string;

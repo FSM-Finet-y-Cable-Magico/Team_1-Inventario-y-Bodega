@@ -137,10 +137,11 @@ export type ResolucionTipo =
       marca?: string;
       modelo?: string;
     };
+// Las bodegas no se crean desde la importación: se confirma una existente
+// parecida o las filas se dejan sin importar
 export type ResolucionBodega =
   | { accion: 'existente'; id: number }
-  // Preparado pero desactivado (sc-158): se rechaza hasta habilitarlo
-  | { accion: 'crear'; nombre: string };
+  | { accion: 'omitir' };
 export interface Resoluciones {
   tipos: Record<string, ResolucionTipo>;
   bodegas: Record<string, ResolucionBodega>;
@@ -168,6 +169,7 @@ export interface ValorAResolver {
   origen: 'automatica' | 'usuario' | 'pendiente';
   resolucion:
     | { accion: 'existente'; id: number; nombre: string }
+    | { accion: 'omitir' }
     | {
         accion: 'crear';
         nombre: string;
@@ -434,11 +436,13 @@ export function validarFilas(
     }
 
     let bodega: BodegaContexto | undefined;
+    let omitirPor: string | undefined;
     if (!v('bodega')) {
       errores.push('La bodega es obligatoria.');
     } else {
       const r = resolverBodega(v('bodega'), idEmpresa);
-      if (r.error) errores.push(r.error);
+      if (r.omitir) omitirPor = r.omitir;
+      else if (r.error) errores.push(r.error);
       else bodega = r.bodega;
       if (r.aviso) advertencias.push(r.aviso);
     }
@@ -668,10 +672,26 @@ export function validarFilas(
         advertencias: [...avisos, ...advertencias],
       };
     }
+    // sc-158: bodega inexistente o filas que el usuario decidió no importar.
+    // Si la fila además tiene otros errores, sigue siendo un error.
+    if (omitirPor) {
+      if (errores.length > 0) {
+        errores.push(omitirPor);
+      } else {
+        return {
+          fila: numero,
+          valores,
+          datos: null,
+          omitida: true,
+          errores: [],
+          advertencias: [omitirPor, ...advertencias],
+        };
+      }
+    }
     return {
       fila: numero,
       valores,
-      datos,
+      datos: omitirPor ? null : datos,
       omitida: false,
       errores,
       advertencias,
@@ -801,6 +821,8 @@ interface ResultadoBodega {
   bodega?: BodegaContexto;
   error?: string;
   aviso?: string;
+  // La fila no se importa (bodega inexistente o el usuario decidió omitirla)
+  omitir?: string;
 }
 
 // Resolución de tipos: se calcula una vez por valor distinto de la planilla
@@ -985,72 +1007,86 @@ function crearResolutorBodegas(
       cache.set(clave, res);
       return res;
     }
-
     const item: ValorAResolver = {
       campo: 'bodega',
       valor,
       filas: 1,
       origen: 'pendiente',
       resolucion: null,
-      // Todas las bodegas activas de la empresa, las más parecidas primero
-      candidatos: candidatosOrdenados(
-        valor,
-        deEmpresa.filter((b) => b.activa),
-        (b) => b.nombre,
-        200,
-        true,
-      ).map((c) => ({
-        id: c.item.id_bodega,
-        nombre: c.item.nombre,
-        puntaje: c.puntaje,
-      })),
+      candidatos: [],
       error: null,
     };
     valores.set(claveValor, item);
 
+    // Sin ninguna bodega parecida: no se crea ni se asigna a otra (sc-158).
+    // Las filas no se importan; el resto de la planilla sí.
+    if (r.tipo === 'ninguna' && !r.sugerencia) {
+      item.origen = 'automatica';
+      item.resolucion = { accion: 'omitir' };
+      const res: ResultadoBodega = {
+        omitir: `La bodega "${valor}" no existe en su empresa: esta fila no se importa. Créela primero en Bodegas o corrija la planilla.`,
+      };
+      cache.set(clave, res);
+      return res;
+    }
+
+    // Parecida a una o más bodegas existentes: el usuario confirma cuál o
+    // deja esas filas sin importar
+    const parecidas =
+      r.tipo === 'ambigua'
+        ? r.opciones
+        : r.tipo === 'aproximada'
+          ? [r.item]
+          : [r.sugerencia!];
+    item.candidatos = candidatosOrdenados(
+      valor,
+      parecidas.filter((b) => b.activa),
+      (b) => b.nombre,
+      5,
+      true,
+    ).map((c) => ({
+      id: c.item.id_bodega,
+      nombre: c.item.nombre,
+      puntaje: c.puntaje,
+    }));
+
     let res: ResultadoBodega;
     const elegida = resoluciones.bodegas[claveNombre(valor)];
-    if (elegida?.accion === 'crear') {
+    if (elegida?.accion === 'omitir') {
       item.origen = 'usuario';
+      item.resolucion = { accion: 'omitir' };
       res = {
-        error: `Crear bodegas desde la importación aún no está habilitado. Asigne "${valor}" a una bodega existente.`,
+        omitir: `Bodega "${valor}" no encontrada: se decidió no importar esta fila.`,
       };
     } else if (elegida?.accion === 'existente') {
-      const b = deEmpresa.find((x) => x.id_bodega === elegida.id);
+      // Solo se puede elegir entre las bodegas parecidas
+      const b = parecidas.find((x) => x.id_bodega === elegida.id && x.activa);
       item.origen = 'usuario';
       item.resolucion = b
         ? { accion: 'existente', id: b.id_bodega, nombre: b.nombre }
         : null;
-      const error = b
-        ? validar(b)
-        : `La bodega elegida para "${valor}" no existe en la empresa.`;
-      res = error
-        ? { error }
-        : { bodega: b, aviso: `Bodega "${valor}" → "${b!.nombre}" (elegida).` };
-    } else if (r.tipo === 'aproximada') {
-      item.origen = 'automatica';
-      item.resolucion = {
-        accion: 'existente',
-        id: r.item.id_bodega,
-        nombre: r.item.nombre,
-      };
-      const error = validar(r.item);
-      res = error
-        ? { error }
+      res = b
+        ? {
+            bodega: b,
+            aviso: `Bodega "${valor}" → "${b.nombre}" (confirmada).`,
+          }
         : {
-            bodega: r.item,
-            aviso: `Bodega "${valor}" reconocida como "${r.item.nombre}".`,
+            error: `La bodega elegida para "${valor}" no es una de las sugeridas.`,
           };
-    } else if (r.tipo === 'ambigua') {
-      res = {
-        error: `"${valor}" coincide con varias bodegas (${r.opciones.map((b) => `"${b.nombre}"`).join(', ')}). Elija cuál en "Resolver valores".`,
-      };
     } else {
+      // Pendiente: hasta que el usuario confirme, la fila no puede importarse
+      if (r.tipo === 'aproximada') {
+        item.resolucion = {
+          accion: 'existente',
+          id: r.item.id_bodega,
+          nombre: r.item.nombre,
+        };
+      }
       res = {
         error:
-          `La bodega "${valor}" no existe en la empresa.` +
-          (r.sugerencia ? ` ¿Quiso decir "${r.sugerencia.nombre}"?` : '') +
-          ' Asígnela a una bodega existente en "Resolver valores".',
+          parecidas.length === 1
+            ? `No encontramos la bodega "${valor}". ¿Se refiere a "${parecidas[0].nombre}"? Confírmelo o deje la fila sin importar.`
+            : `"${valor}" se parece a varias bodegas (${parecidas.map((b) => `"${b.nombre}"`).join(', ')}). Elija cuál o deje la fila sin importar.`,
       };
     }
     if (res.error) item.error = res.error;

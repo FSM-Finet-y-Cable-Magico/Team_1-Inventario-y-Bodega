@@ -389,7 +389,7 @@ export class ImportacionInventarioService {
       success: true,
       // sc-156: el inventario que entró con esta importación
       data: { resumen: resultado.resumen, importados },
-      message: `Importación completada: ${resultado.resumen.unidades} unidad(es) y ${resultado.resumen.consumibles} línea(s) de consumibles${resultado.tipos_nuevos.length > 0 ? `; ${resultado.tipos_nuevos.length} tipo(s) de equipo nuevo(s) creados en el catálogo (complete su marca y modelo)` : ''}. ${resultado.resumen.omitidas} fila(s) omitidas (ya existían o sin cambios).`,
+      message: `Importación completada: ${resultado.resumen.unidades} unidad(es) y ${resultado.resumen.consumibles} línea(s) de consumibles${resultado.tipos_nuevos.length > 0 ? `; ${resultado.tipos_nuevos.length} tipo(s) de equipo nuevo(s) creados en el catálogo (complete su marca y modelo)` : ''}. ${resultado.resumen.omitidas} fila(s) omitidas (ya existían, sin cambios o sin bodega).`,
     };
   }
 
@@ -709,7 +709,8 @@ export function interpretarOpciones(valor: unknown): OpcionesNormalizacion {
 }
 
 // sc-158: { tipos: { "<valor>": {accion:'existente', id} | {accion:'crear', nombre, ...} },
-//           bodegas: { "<valor>": {accion:'existente', id} | {accion:'crear', nombre} } }
+//           bodegas: { "<valor>": {accion:'existente', id} | {accion:'omitir'} } }
+// Las bodegas no se crean desde la importación.
 export function interpretarResoluciones(valor: unknown): Resoluciones {
   const crudo = parsearJson(valor, 'resoluciones') as Record<string, unknown>;
   const invalido = () =>
@@ -730,22 +731,25 @@ export function interpretarResoluciones(valor: unknown): Resoluciones {
     )) {
       const res = r as Record<string, unknown>;
       if (!res || typeof res !== 'object') throw invalido();
-      if (res.accion === 'existente' && Number.isInteger(res.id)) {
+      if (grupo === 'bodegas' && res.accion === 'omitir') {
+        resultado.bodegas[valorPlanilla] = { accion: 'omitir' };
+      } else if (res.accion === 'existente' && Number.isInteger(res.id)) {
         resultado[grupo][valorPlanilla] = {
           accion: 'existente',
           id: res.id as number,
         };
-      } else if (res.accion === 'crear' && texto(res.nombre, 100)) {
-        resultado[grupo][valorPlanilla] =
-          grupo === 'tipos'
-            ? {
-                accion: 'crear',
-                nombre: res.nombre as string,
-                categoria: texto(res.categoria, 40),
-                marca: texto(res.marca, 60),
-                modelo: texto(res.modelo, 60),
-              }
-            : { accion: 'crear', nombre: res.nombre as string };
+      } else if (
+        grupo === 'tipos' &&
+        res.accion === 'crear' &&
+        texto(res.nombre, 100)
+      ) {
+        resultado.tipos[valorPlanilla] = {
+          accion: 'crear',
+          nombre: res.nombre as string,
+          categoria: texto(res.categoria, 40),
+          marca: texto(res.marca, 60),
+          modelo: texto(res.modelo, 60),
+        };
       } else {
         throw invalido();
       }
