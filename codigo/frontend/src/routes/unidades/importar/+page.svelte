@@ -280,9 +280,9 @@
 											+{item.cantidad} {item.unidad_medida ?? ''}
 										{/if}
 									</td>
-									<td class="px-4 py-3 text-foreground">{item.tipo_equipo}</td>
-									<td class="px-4 py-3 text-foreground">{item.modelo ?? '-'}</td>
-									<td class="px-4 py-3 text-foreground">{item.bodega}</td>
+									<td class="px-4 py-3 text-foreground whitespace-nowrap">{item.tipo_equipo}</td>
+									<td class="px-4 py-3 text-foreground whitespace-nowrap">{item.modelo ?? '-'}</td>
+									<td class="px-4 py-3 text-foreground whitespace-nowrap">{item.bodega}</td>
 									<td class="px-4 py-3 whitespace-nowrap">
 										{#if item.clase === 'unidad'}
 											<Badge variant="success">{item.estado}</Badge>
@@ -467,10 +467,11 @@
 					</div>
 				{/if}
 
-				<div class="overflow-x-auto">
+				<!-- sc-156: alto acotado y encabezado fijo para planillas grandes -->
+				<div class="overflow-auto max-h-[60vh] border border-border rounded-md">
 					<table class="w-full text-sm">
-						<thead>
-							<tr class="border-b border-border bg-surface/50">
+						<thead class="sticky top-0 z-10 bg-surface">
+							<tr class="border-b border-border">
 								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Fila</th>
 								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Tipo</th>
 								<th class="text-left px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Serie / cantidad</th>
