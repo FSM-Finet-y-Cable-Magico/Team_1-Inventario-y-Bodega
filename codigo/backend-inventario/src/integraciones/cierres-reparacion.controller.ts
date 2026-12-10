@@ -14,7 +14,7 @@ export class CierresReparacionController {
 
   // CU-69 · Registrando cierre de trabajo de reparación
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   listar(
     @Query('numero_serie') numeroSerie: string,
     @Query('id_ot') idOt: string,

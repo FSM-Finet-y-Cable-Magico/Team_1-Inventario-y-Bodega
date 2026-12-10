@@ -10,35 +10,35 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| POST | `/api/usuario` | `ADMIN`, `SUPERUSUARIO` | CU-04: crear usuario. |
-| GET | `/api/usuario` | `ADMIN`, `SUPERUSUARIO` | CU-05: listar con filtros `activo`, `buscar`, `rol`. |
-| GET | `/api/usuario/:id` | `ADMIN`, `SUPERUSUARIO` | Detalle. (No aplica aislamiento de empresa.) |
-| PATCH | `/api/usuario/:id` | `ADMIN`, `SUPERUSUARIO` | CU-06: editar usuario. |
-| DELETE | `/api/usuario/:id` | `ADMIN`, `SUPERUSUARIO` | CU-07: desactivar (baja lógica). |
+| POST | `/api/usuario` | `ADMIN` | CU-04: crear usuario. |
+| GET | `/api/usuario` | `ADMIN` | CU-05: listar con filtros `activo`, `buscar`, `rol`. |
+| GET | `/api/usuario/:id` | `ADMIN` | Detalle. (No aplica aislamiento de empresa.) |
+| PATCH | `/api/usuario/:id` | `ADMIN` | CU-06: editar usuario. |
+| DELETE | `/api/usuario/:id` | `ADMIN` | CU-07: desactivar (baja lógica). |
 
 ### 2. Lógica del service
 
-- **`findAll(filtros, idEmpresaActor, actorRoles)`**
-  - Superusuario ve usuarios de **todas** las empresas; los demás solo de la suya.
+- **`findAll(filtros, idEmpresaActor)`**
+  - Solo usuarios de la empresa del actor (sc-121).
   - Búsqueda `ILIKE` sobre `nombre_completo` o `nombre_usuario`; filtro por rol post-query.
-  - **CU-05:** los `SUPERUSUARIO` solo son visibles para otro SUPERUSUARIO.
   - **CU-05 Excepción 1:** sin coincidencias → `[]` (el front muestra el mensaje).
   - Añade `empresa_nombre` desde el mapa `EMPRESAS`.
 - **`create(dto, actor)`** (CU-04)
-  - El nuevo usuario **hereda la empresa del actor**; solo SUPERUSUARIO puede asignar otra →
-    `ForbiddenException('Solo un Superusuario puede crear usuarios en otra empresa.')`.
+  - El nuevo usuario **hereda la empresa del actor**; pedir otra →
+    `ForbiddenException('No puede crear usuarios en otra empresa.')`.
   - Valida roles existentes → `BadRequestException('Uno o más roles seleccionados no existen.')`.
-  - **CU-04 Excepción 2:** ADMIN no puede asignar rol SUPERUSUARIO → `ForbiddenException`.
+  - **CU-04 Excepción 2 (sc-121):** el rol `superusuario` de la BDD global ya no se asigna →
+    `BadRequestException('El rol Superusuario ya no existe en Inventario.')`. `GET /roles` no lo lista.
   - **CU-04 Excepción 3:** `nombre_usuario` duplicado → `ConflictException`.
   - Hash bcrypt salt 12. Estado inicial `activo ?? true` (CU-04). Audita `CREAR`.
-- **`remove(id, actorId, actorRoles)`** (CU-07)
+- **`remove(id, actorId, idEmpresaActor)`** (CU-07)
   - **Excepción 1:** no puede desactivar **su propia cuenta** → `BadRequestException`.
-  - Solo SUPERUSUARIO desactiva a otro SUPERUSUARIO → `ForbiddenException`.
+  - Un usuario de otra empresa responde `404` (sc-121).
   - Baja **lógica** (`activo: false`). Audita `DESACTIVAR`.
-- **`update(id, dto, actorId, actorRoles)`** (CU-06/07)
-  - Solo SUPERUSUARIO edita a otro SUPERUSUARIO; no se puede auto-desactivar.
-  - `password` no se actualiza por esta vía; `id_empresa` solo lo cambia un SUPERUSUARIO.
-  - **CU-06:** roles editables, validados y reemplazados (Excepción 2: ADMIN no asigna SUPERUSUARIO).
+- **`update(id, dto, actorId, idEmpresaActor)`** (CU-06/07)
+  - Un usuario de otra empresa responde `404`; no se puede auto-desactivar.
+  - `password` no se actualiza por esta vía; `id_empresa` no se cambia (sc-121).
+  - **CU-06:** roles editables, validados y reemplazados (Excepción 2: no se asigna `superusuario`).
   - Snapshot `anterior` para auditoría `ACTUALIZAR`.
 
 ### 3. Entidades
@@ -83,7 +83,7 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
 
 ### 3. Entidad
 - `rol`: `id_rol`, `nombre_rol` (unique), `descripcion`. `OneToMany usuarioRol`.
-- Roles en uso: `SUPERUSUARIO`, `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO`.
+- Roles en uso: `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO`.
 
 ---
 

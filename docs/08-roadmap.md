@@ -53,7 +53,7 @@ no esté reflejado aquí.
 |----|--------|--------|-------|
 | CU-13 | Cargando contexto de empresa Finet al iniciar sesión | [x] Implementado | |
 | CU-14 | Cargando contexto de empresa Cable Mágico al iniciar sesión | [x] Implementado | |
-| CU-15 | Consultando dashboard consolidado de ambas empresas | [x] Implementado | |
+| CU-15 | Consultando dashboard consolidado de ambas empresas | [x] Implementado | sc-126: solo ADMIN listados en `DASHBOARD_CONSOLIDADO_USUARIOS` (solo lectura) |
 | CU-16 | Consultando datos aislados por empresa | [x] Implementado | |
 | CU-17 | Creando registro con aislamiento de empresa | [x] Implementado | |
 | CU-18 | Editando registro con aislamiento de empresa | [x] Implementado | |

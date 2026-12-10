@@ -20,41 +20,41 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 // CU-80 · Registrando donación de equipos dados de baja
 @Controller('donaciones')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
-@Roles('ADMIN', 'SUPERUSUARIO')
+@Roles('ADMIN')
 export class DonacionesController {
   constructor(private readonly donacionesService: DonacionesService) {}
 
   // CU-80 · Registrando donación de equipos dados de baja
   @Post()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   registrar(@Body() dto: CreateDonacionDto, @CurrentUser() actor: ActorJwt) {
     return this.donacionesService.registrar(dto, actor);
   }
 
   // CU-80 · Registrando donación de equipos dados de baja
   @Post('validar')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   validar(@Body() dto: CreateDonacionDto) {
     return this.donacionesService.validarDatos(dto);
   }
 
   // CU-80 · Registrando donación de equipos dados de baja
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   listar(@CurrentUser() actor: ActorJwt) {
     return this.donacionesService.listar(actor);
   }
 
   // CU-80 · Registrando donación de equipos dados de baja
   @Get('candidatas')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   listarCandidatas(@CurrentUser() actor: ActorJwt) {
     return this.donacionesService.listarCandidatas(actor);
   }
 
   // CU-80 · Registrando donación de equipos dados de baja
   @Get(':id/pdf')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   async descargarPdf(
     @Param('id') id: string,
     @CurrentUser() actor: ActorJwt,

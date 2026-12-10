@@ -37,7 +37,7 @@ activate view
 view -> guard : GET /empresas/dashboard\n(JWT token)
 activate guard
 
-guard -> guard : Verifica rol:\nROL === SUPERUSUARIO
+guard -> guard : Verifica rol:\nROL === ADMIN
 activate guard
 deactivate guard
 
@@ -46,8 +46,12 @@ deactivate guard
 
 activate ctrl
 
-ctrl -> svc : getDashboard()
+ctrl -> svc : getDashboard(actor)
 activate svc
+
+svc -> svc : puedeVerDashboardConsolidado:\nnombre_usuario en\nDASHBOARD_CONSOLIDADO_USUARIOS = sí
+activate svc
+deactivate svc
 
 svc -> orm : find(unidad_equipo\nWHERE id_empresa = 1)
 activate orm
@@ -90,7 +94,7 @@ svc -> svc : stock_consumible_total =\nNumber(null ?? 0) = 0
 activate svc
 deactivate svc
 
-svc --> ctrl : { dashboard_consolidado:\n[{ empresa: 'Finet', total_unidades: 0,\nunidades_por_estado: {},\nbodegas_activas: 0,\nstock_consumible_total: 0 }, ...] }
+svc --> ctrl : { consolidado: true,\ndashboard_consolidado:\n[{ empresa: 'Finet', total_unidades: 0,\nunidades_por_estado: {},\nbodegas_activas: 0,\nstock_consumible_total: 0 }, ...] }
 deactivate svc
 
 ctrl --> view : 200 OK\n{ dashboard_consolidado\n(contadores en 0 para empresa sin datos) }

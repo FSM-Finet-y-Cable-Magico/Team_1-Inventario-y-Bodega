@@ -9,8 +9,8 @@
 	let roles = $state<string[]>([]);
 	userRoles.subscribe((r) => (roles = r));
 
-	// CU-94: alertas activas, solo para Administrador de bodega, Administrador y Superusuario
-	const puedeVerAlertas = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	// CU-94: alertas activas, solo para Administrador de bodega y Administrador
+	const puedeVerAlertas = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
 	let alertasActivas = $state<AlertaActiva[]>([]);
 	let loadingAlertas = $state(true);
 	let errorAlertas = $state('');
@@ -39,6 +39,8 @@
 
 	let loading = $state(true);
 	let error = $state('');
+	// sc-126: el backend decide si el ADMIN ve ambas empresas (lista en configuración)
+	let consolidado = $state(false);
 	let dashboard = $state<{
 		empresa: string;
 		total_equipos: number;
@@ -65,8 +67,12 @@
 		// a las estadísticas (un error en una no bloquea la otra)
 		if (puedeVerAlertas) cargarAlertas();
 		try {
-			if (roles.includes('SUPERUSUARIO')) {
+			// CU-15 / sc-126: el ADMIN pide el consolidado; el backend devuelve ambas
+			// empresas solo si su usuario está en DASHBOARD_CONSOLIDADO_USUARIOS.
+			// Los demás roles ven solo el dashboard de su empresa (sc-121).
+			if (roles.includes('ADMIN')) {
 				const data = await getDashboard();
+				consolidado = data?.consolidado ?? false;
 				dashboard = (data?.dashboard_consolidado ?? []).map(mapEmpresa);
 			} else {
 				const data = await getMyDashboard();
@@ -161,9 +167,9 @@
 			{/each}
 		</div>
 
-		{#if !roles.includes('SUPERUSUARIO')}
+		{#if roles.includes('ADMIN') && !consolidado}
 			<div class="mt-4 bg-blue-50 border border-blue-200 text-blue-700 rounded-md p-4 text-sm">
-				Para ver el dashboard consolidado de ambas empresas, se requiere rol SUPERUSUARIO.
+				Para ver el dashboard consolidado de ambas empresas, tu usuario debe estar habilitado en la configuración del sistema.
 			</div>
 		{/if}
 	{/if}

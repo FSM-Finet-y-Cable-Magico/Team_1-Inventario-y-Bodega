@@ -12,7 +12,7 @@ export class CreateBodegaDto {
   @Length(3, 60)
   nombre: string;
 
-  // La empresa la asigna el backend según el actor; solo un Superusuario puede indicarla
+  // Se ignora: la empresa la asigna el backend según el actor (sc-121)
   @IsNumber()
   @IsOptional()
   id_empresa?: number;

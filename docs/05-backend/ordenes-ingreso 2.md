@@ -49,10 +49,10 @@ Ambas tablas se crean con `CREATE TABLE IF NOT EXISTS` en `scripts/migrar.ts` y 
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| `POST` | `/api/ordenes-ingreso` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-52: registrar orden de ingreso |
-| `GET` | `/api/ordenes-ingreso` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-53: listado con filtros |
-| `GET` | `/api/ordenes-ingreso/:id` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-53: detalle con ítems |
-| `POST` | `/api/ordenes-ingreso/:id/recepcion` | ADMIN_BODEGA, ADMIN, SUPERUSUARIO | CU-54: registrar recepción total o parcial |
+| `POST` | `/api/ordenes-ingreso` | ADMIN_BODEGA, ADMIN | CU-52: registrar orden de ingreso |
+| `GET` | `/api/ordenes-ingreso` | ADMIN_BODEGA, ADMIN | CU-53: listado con filtros |
+| `GET` | `/api/ordenes-ingreso/:id` | ADMIN_BODEGA, ADMIN | CU-53: detalle con ítems |
+| `POST` | `/api/ordenes-ingreso/:id/recepcion` | ADMIN_BODEGA, ADMIN | CU-54: registrar recepción total o parcial |
 
 ### Filtros del listado (CU-53)
 

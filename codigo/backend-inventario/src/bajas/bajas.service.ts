@@ -10,6 +10,7 @@ import { SolicitudBaja } from './entities/solicitud-baja.entity';
 import { CreateBajaDto } from './dto/create-baja.dto';
 import { UnidadEquipo } from '../inventario/entities/unidad-equipo.entity';
 import { Usuario } from '../usuarios/entities/usuario.entity';
+import { MovimientoInventario } from '../transferencias/entities/movimiento-inventario.entity';
 import { UnitsService } from '../inventario/units.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { EMPRESAS } from '../companies/companies.service';
@@ -57,18 +58,13 @@ export class BajasService {
     private readonly usuarioRepository: Repository<Usuario>,
     private readonly unitsService: UnitsService,
     private readonly auditoriaService: AuditoriaService,
+    @InjectRepository(MovimientoInventario)
+    private readonly movimientoRepository: Repository<MovimientoInventario>,
   ) {}
 
   // Apoyo de CU-78
-  private esSuperusuario(actor: ActorJwt): boolean {
-    return actor.roles?.includes('SUPERUSUARIO') === true;
-  }
-
-  // Apoyo de CU-78
   private aplicaBajaDirecta(actor: ActorJwt): boolean {
-    return ['ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA'].some((r) =>
-      actor.roles?.includes(r),
-    );
+    return ['ADMIN', 'ADMIN_BODEGA'].some((r) => actor.roles?.includes(r));
   }
 
   // Apoyo de CU-78
@@ -102,8 +98,8 @@ export class BajasService {
       where: { id_unidad: idUnidad },
     });
     if (!unidad) throw new NotFoundException('El equipo solicitado no existe.');
-    // Aislamiento por empresa (el Superusuario opera sobre ambas empresas)
-    if (!this.esSuperusuario(actor) && unidad.id_empresa !== actor.id_empresa) {
+    // Aislamiento por empresa
+    if (unidad.id_empresa !== actor.id_empresa) {
       throw new NotFoundException('El equipo solicitado no existe.');
     }
     return unidad;
@@ -118,6 +114,26 @@ export class BajasService {
     }
   }
 
+  // sc-129: una unidad incluida en una transferencia inter-empresa pendiente no
+  // admite baja (ni solicitud ni aplicación directa). Si se aceptara, al aprobarse
+  // la transferencia la unidad pasa a la otra empresa y la solicitud queda trabada.
+  private async validarSinTransferenciaPendiente(
+    unidad: UnidadEquipo,
+  ): Promise<void> {
+    const pendiente = await this.movimientoRepository.findOne({
+      where: {
+        id_unidad: unidad.id_unidad,
+        tipo_movimiento: 'TRANSFERENCIA_PENDIENTE',
+      },
+    });
+    if (pendiente) {
+      throw new BadRequestException(
+        `El equipo [${unidad.serialNumber}] está incluido en la transferencia inter-empresa pendiente #${pendiente.referencia_id}. ` +
+          'Debe aprobarse o rechazarse antes de registrar la baja.',
+      );
+    }
+  }
+
   // CU-78 · Registrando baja definitiva de equipo
   async registrar(
     dto: CreateBajaDto,
@@ -126,6 +142,7 @@ export class BajasService {
     const descripcion = this.validarMotivo(dto.motivo, dto.descripcion_otro);
     const unidad = await this.buscarUnidad(dto.id_unidad, actor);
     this.validarEstado(unidad);
+    await this.validarSinTransferenciaPendiente(unidad);
 
     // CU-78 E2 / CU-95: garantía vigente → aviso
     const vigentes = exigirConfirmacionGarantia(
@@ -139,7 +156,7 @@ export class BajasService {
       actor.id_usuario,
     );
 
-    // CU-78: Administrador/Superusuario aplican la baja directamente
+    // CU-78: Administrador y Administrador de bodega aplican la baja directamente
     if (this.aplicaBajaDirecta(actor)) {
       return this.ejecutarBaja(unidad, dto.motivo.trim(), descripcion, actor);
     }
@@ -190,7 +207,7 @@ export class BajasService {
       estado: BAJA_PENDIENTE,
       numero_serie: unidad.serialNumber,
       message:
-        'Solicitud de baja registrada. Queda pendiente de aprobación de un Administrador o Superusuario.',
+        'Solicitud de baja registrada. Queda pendiente de aprobación de un Administrador.',
     };
   }
 
@@ -234,6 +251,7 @@ export class BajasService {
     const unidad = await this.buscarUnidad(solicitud.id_unidad, actor);
     // El estado pudo cambiar entre la solicitud y la aprobación
     this.validarEstado(unidad);
+    await this.validarSinTransferenciaPendiente(unidad);
 
     const resultado = await this.ejecutarBaja(
       unidad,
@@ -330,10 +348,7 @@ export class BajasService {
         `No existe la solicitud de baja con ID [${idSolicitud}].`,
       );
     }
-    if (
-      !this.esSuperusuario(actor) &&
-      solicitud.id_empresa !== actor.id_empresa
-    ) {
+    if (solicitud.id_empresa !== actor.id_empresa) {
       throw new NotFoundException(
         `No existe la solicitud de baja con ID [${idSolicitud}].`,
       );
@@ -353,7 +368,7 @@ export class BajasService {
   ): Promise<Record<string, unknown>[]> {
     const where: FindOptionsWhere<SolicitudBaja> = {};
     if (filtros.estado) where.estado = filtros.estado;
-    if (!this.esSuperusuario(actor)) where.id_empresa = actor.id_empresa;
+    where.id_empresa = actor.id_empresa;
 
     const solicitudes = await this.solicitudRepository.find({
       where,

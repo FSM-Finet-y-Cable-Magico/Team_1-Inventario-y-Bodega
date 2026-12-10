@@ -1,4 +1,4 @@
-import { codigoRol } from '../common/roles-equivalencia';
+import { codigoRol, esRolRetirado } from '../common/roles-equivalencia';
 import {
   Injectable,
   BadRequestException,
@@ -39,10 +39,9 @@ export class UsuariosService {
   async findAll(
     filtros: { rol?: string; activo?: boolean; buscar?: string },
     idEmpresaActor: number,
-    actorRoles: string[] = [],
   ): Promise<Usuario[]> {
-    const esSuperusuario = actorRoles.includes('SUPERUSUARIO');
-    const base: any = esSuperusuario ? {} : { id_empresa: idEmpresaActor };
+    // Aislamiento: solo usuarios de la empresa del actor (sc-121)
+    const base: any = { id_empresa: idEmpresaActor };
 
     if (filtros.activo !== undefined) {
       base.activo = filtros.activo;
@@ -70,13 +69,6 @@ export class UsuariosService {
       );
     }
 
-    // CU-05: los usuarios con rol SUPERUSUARIO solo son visibles para otro Superusuario
-    if (!esSuperusuario) {
-      resultado = resultado.filter(
-        (u) => !u.roles.some((r) => r.nombre_rol === 'SUPERUSUARIO'),
-      );
-    }
-
     // Agregamos el nombre de la empresa
     const mapaEmpresas = new Map(EMPRESAS.map((e) => [e.id, e.nombre]));
     resultado = resultado.map((u) => ({
@@ -90,9 +82,16 @@ export class UsuariosService {
   }
 
   // CU-06 · Editando cuenta de usuario
-  async findOne(id: number): Promise<(Usuario & { roles: Rol[] }) | null> {
+  // Con idEmpresa, un usuario de otra empresa se trata como inexistente.
+  async findOne(
+    id: number,
+    idEmpresa?: number,
+  ): Promise<(Usuario & { roles: Rol[] }) | null> {
     const usuario = await this.usuarioRepository.findOne({
-      where: { id_usuario: id },
+      where:
+        idEmpresa === undefined
+          ? { id_usuario: id }
+          : { id_usuario: id, id_empresa: idEmpresa },
       relations: { usuarioRoles: { rol: true } },
     });
     return usuario ? this.conRoles(usuario) : null;
@@ -122,11 +121,9 @@ export class UsuariosService {
     },
   ): Promise<Usuario> {
     const actorId = actor.id_usuario ?? actor.sub;
-    const actorRoles = actor.roles ?? [];
-    const esSuperusuario = actorRoles.includes('SUPERUSUARIO');
 
-    // El usuario nuevo hereda la empresa del actor; solo un Superusuario puede asignar otra
-    let idEmpresa = actor.id_empresa;
+    // El usuario nuevo hereda la empresa del actor (sc-121: nadie crea en otra)
+    const idEmpresa = actor.id_empresa;
     const idEmpresaExplicita = createUsuarioDto.id_empresa;
     if (
       idEmpresaExplicita !== undefined &&
@@ -134,12 +131,7 @@ export class UsuariosService {
       idEmpresaExplicita !== 0 &&
       idEmpresaExplicita !== actor.id_empresa
     ) {
-      if (!esSuperusuario) {
-        throw new ForbiddenException(
-          'Solo un Superusuario puede crear usuarios en otra empresa.',
-        );
-      }
-      idEmpresa = idEmpresaExplicita;
+      throw new ForbiddenException('No puede crear usuarios en otra empresa.');
     }
 
     // Validar roles solicitados
@@ -152,13 +144,10 @@ export class UsuariosService {
           'Uno o más roles seleccionados no existen.',
         );
       }
-      // CU-04 E2: el Administrador no puede asignar rol Superusuario
-      if (
-        rolesAsignar.some((r) => codigoRol(r.nombre_rol) === 'SUPERUSUARIO') &&
-        !esSuperusuario
-      ) {
-        throw new ForbiddenException(
-          'Solo un Superusuario puede asignar el rol de Superusuario.',
+      // sc-121: el rol Superusuario ya no se asigna
+      if (rolesAsignar.some((r) => esRolRetirado(r.nombre_rol))) {
+        throw new BadRequestException(
+          'El rol Superusuario ya no existe en Inventario.',
         );
       }
     }
@@ -220,7 +209,7 @@ export class UsuariosService {
   async remove(
     id: number,
     actorId: number,
-    actorRoles: string[] = [],
+    idEmpresaActor?: number,
   ): Promise<void> {
     // CU-07 E1: el actor no puede desactivar su propia cuenta
     if (id === actorId) {
@@ -229,18 +218,8 @@ export class UsuariosService {
       );
     }
 
-    const usuario = await this.findOne(id);
+    const usuario = await this.findOne(id, idEmpresaActor);
     if (!usuario) throw new NotFoundException('Usuario no encontrado.');
-
-    // CU-07: solo un Superusuario puede desactivar a otro Superusuario
-    if (
-      usuario.roles.some((r) => r.nombre_rol === 'SUPERUSUARIO') &&
-      !actorRoles.includes('SUPERUSUARIO')
-    ) {
-      throw new ForbiddenException(
-        'No tiene permisos para desactivar a un Superusuario.',
-      );
-    }
 
     await this.usuarioRepository.update(id, { activo: false });
 
@@ -261,20 +240,10 @@ export class UsuariosService {
     id: number,
     updateUsuarioDto: UpdateUsuarioDto,
     actorId: number,
-    actorRoles: string[],
+    idEmpresaActor?: number,
   ): Promise<Usuario> {
-    const usuario = await this.findOne(id);
+    const usuario = await this.findOne(id, idEmpresaActor);
     if (!usuario) throw new NotFoundException('Usuario no encontrado.');
-
-    // CU-07: solo un Superusuario puede editar a otro Superusuario
-    if (
-      usuario.roles.some((r) => r.nombre_rol === 'SUPERUSUARIO') &&
-      !actorRoles.includes('SUPERUSUARIO')
-    ) {
-      throw new ForbiddenException(
-        'No tiene permisos para editar a un Superusuario.',
-      );
-    }
 
     // CU-07 E1: tampoco por edición se puede desactivar la cuenta propia
     if (updateUsuarioDto.activo === false && id === actorId) {
@@ -283,18 +252,17 @@ export class UsuariosService {
       );
     }
 
-    // password no se actualiza por esta vía; id_empresa solo lo cambia un Superusuario
+    // password no se actualiza por esta vía; la empresa no se cambia (sc-121)
     const { roles, password, id_empresa, ...cambios } = updateUsuarioDto;
     const idEmpresaExplicita = id_empresa;
     if (
       idEmpresaExplicita !== undefined &&
       idEmpresaExplicita !== null &&
       idEmpresaExplicita !== 0 &&
-      idEmpresaExplicita !== usuario.id_empresa &&
-      !actorRoles.includes('SUPERUSUARIO')
+      idEmpresaExplicita !== usuario.id_empresa
     ) {
       throw new ForbiddenException(
-        'Solo un Superusuario puede cambiar la empresa de un usuario.',
+        'No se puede cambiar la empresa de un usuario.',
       );
     }
 
@@ -310,13 +278,10 @@ export class UsuariosService {
           'Uno o más roles seleccionados no existen.',
         );
       }
-      // CU-06 E2: el Administrador no puede asignar rol Superusuario
-      if (
-        rolesAsignar.some((r) => codigoRol(r.nombre_rol) === 'SUPERUSUARIO') &&
-        !actorRoles.includes('SUPERUSUARIO')
-      ) {
-        throw new ForbiddenException(
-          'Solo un Superusuario puede asignar el rol de Superusuario.',
+      // sc-121: el rol Superusuario ya no se asigna
+      if (rolesAsignar.some((r) => esRolRetirado(r.nombre_rol))) {
+        throw new BadRequestException(
+          'El rol Superusuario ya no existe en Inventario.',
         );
       }
     }

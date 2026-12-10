@@ -65,11 +65,6 @@ export class TomasInventarioService {
   ) {}
 
   // Apoyo de CU-97
-  private esSuperusuario(actor: ActorToma): boolean {
-    return (actor.roles ?? []).includes('SUPERUSUARIO');
-  }
-
-  // Apoyo de CU-97
   private async obtenerToma(
     id: number,
     actor: ActorToma,
@@ -80,10 +75,7 @@ export class TomasInventarioService {
       where: { id_toma: id },
       ...(bloquear ? { lock: { mode: 'pessimistic_write' as const } } : {}),
     });
-    if (
-      !toma ||
-      (!this.esSuperusuario(actor) && toma.id_empresa !== actor.id_empresa)
-    ) {
+    if (!toma || toma.id_empresa !== actor.id_empresa) {
       throw new NotFoundException('Toma de inventario no encontrada.');
     }
     return toma;
@@ -103,10 +95,7 @@ export class TomasInventarioService {
     const bodega = await this.dataSource.manager.findOne(Bodega, {
       where: { id_bodega: idBodega },
     });
-    if (
-      !bodega ||
-      (!this.esSuperusuario(actor) && bodega.id_empresa !== actor.id_empresa)
-    ) {
+    if (!bodega || bodega.id_empresa !== actor.id_empresa) {
       throw new NotFoundException('Bodega no encontrada.');
     }
     if (!bodega.activa) {
@@ -206,9 +195,7 @@ export class TomasInventarioService {
         'b.nombre AS bodega_nombre',
       ])
       .orderBy('t.fecha_apertura', 'DESC');
-    if (!this.esSuperusuario(actor)) {
-      query.andWhere('t.id_empresa = :empresa', { empresa: actor.id_empresa });
-    }
+    query.andWhere('t.id_empresa = :empresa', { empresa: actor.id_empresa });
     if (idBodega) query.andWhere('t.id_bodega = :idBodega', { idBodega });
     return query.getRawMany();
   }

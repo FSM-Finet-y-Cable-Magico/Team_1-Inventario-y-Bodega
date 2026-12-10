@@ -157,7 +157,7 @@ inactividad de 5 minutos para cerrar sesión — CU-11/12).
 2. **Autorización por rol:** `@UseGuards(..., RolesGuard)` + `@Roles('ADMIN', ...)`.
    Si el rol no coincide → audita `ACCESO_DENEGADO` y lanza `ForbiddenException`.
 3. **Aislamiento por empresa:** o bien el guard dedicado `CompanyIsolationGuard`
-   (usado en `inventario`) o bien aislamiento manual en el service con flag `esSuperusuario`
+   (usado en `inventario`) o bien aislamiento manual en el service con la empresa del actor (sc-121: sin `SUPERUSUARIO`)
    (usado en `usuarios`, `bodegas`, `transferencias`). Ver `05-backend/README.md`.
 4. **Auditoría:** todas las mutaciones relevantes y accesos denegados escriben en
    `log_auditoria` vía `AuditoriaService` (módulo `@Global`).

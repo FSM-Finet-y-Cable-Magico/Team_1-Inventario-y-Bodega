@@ -131,10 +131,10 @@ d.toLocaleString('en-GB', { timeZone: 'America/Santiago' })              // con 
 
 ## 11. Roles y visibilidad
 
-Los `$derived` sobre `userRoles` (`get(userRoles)`, `hasRole('SUPERUSUARIO')`) controlan la
+Los `$derived` sobre `userRoles` (`get(userRoles)`, `hasRole('ADMIN')`) controlan la
 visibilidad de botones y columnas. Convenciones usadas:
-- `esSuperusuario` → ver columnas de empresa, editar empresa al crear, aprobar/rechazar transferencias.
-- `puedeCrearX` / `puedeEditarX` → solo `SUPERUSUARIO`, `ADMIN`, `ADMIN_BODEGA` (TECNICO_TERRENO solo lectura).
+- `puedeResolver(t)` (transferencias) → ADMIN de la empresa de destino que no la solicitó (sc-121). Ya no hay vistas de ambas empresas.
+- `puedeCrearX` / `puedeEditarX` → solo `ADMIN`, `ADMIN_BODEGA` (TECNICO_TERRENO solo lectura).
 
 ## 12. Checklist visual antes de dar un CU por terminado
 

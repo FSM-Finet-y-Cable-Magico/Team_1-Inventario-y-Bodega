@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { getOrdenesIngreso, createOrdenIngreso, getProveedores, getCatalog, getWarehouses, getWarehousesByEmpresa, getEmpresas } from '$lib/api/index';
+	import { getOrdenesIngreso, createOrdenIngreso, getProveedores, getCatalog, getWarehouses } from '$lib/api/index';
 	import type { OrdenIngreso, Proveedor, TipoEquipo, Bodega } from '$lib/types';
 	import { authStore, userRoles } from '$lib/stores/auth';
 	import SearchInput from '$lib/components/SearchInput.svelte';
@@ -18,20 +18,19 @@
 	let search = $state('');
 
 	// CU-53: filtros por estado, nombre del proveedor, rango de fechas y empresa destinataria
-	let filters = $state({ estado: '', proveedor: '', fecha_desde: '', fecha_hasta: '', id_empresa: '' });
+	let filters = $state({ estado: '', proveedor: '', fecha_desde: '', fecha_hasta: '' });
 	// CU-53: estados literales exactos de orden_ingreso.estado
 	const ESTADOS = ['Pendiente de recepción', 'Recepción parcial', 'Completada'];
 	const hayFiltros = $derived(
-		!!(search || filters.estado || filters.proveedor || filters.fecha_desde || filters.fecha_hasta || filters.id_empresa)
+		!!(search || filters.estado || filters.proveedor || filters.fecha_desde || filters.fecha_hasta)
 	);
 
 	// CU-52: catálogos que alimentan el formulario (proveedores activos, tipos de equipo
-	// activos, bodegas y empresas). Se cargan por separado porque no todos los roles
+	// activos y bodegas). Se cargan por separado porque no todos los roles
 	// tienen permiso sobre todos los endpoints.
 	let proveedores = $state<Proveedor[]>([]);
 	let tiposEquipo = $state<TipoEquipo[]>([]);
 	let bodegas = $state<Bodega[]>([]);
-	let empresas = $state<{ id: number; nombre: string }[]>([]);
 
 	type ItemForm = { id_tipo_equipo: number; cantidad_esperada: number; garantia_dias: number };
 	let showCreate = $state(false);
@@ -42,41 +41,23 @@
 
 	const roles = $derived($userRoles);
 	// CU-52: los tres actores del caso de uso pueden consultar y registrar órdenes
-	const puedeCrear = $derived(roles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)));
-	// CU-52: solo el Superusuario elige la empresa destinataria; para el resto es la suya
-	// y la fija el backend (mismo patrón que CU-41 en bodegas). Además `/api/empresas`
-	// solo responde a ADMIN y SUPERUSUARIO, así que un ADMIN_BODEGA no tendría opciones.
-	const esSuperusuario = $derived(roles.includes('SUPERUSUARIO'));
-	// CU-52: la bodega de destino debe estar activa y pertenecer a la empresa destinataria.
-	// `GET /bodegas` devuelve el NOMBRE de la empresa, no su id, así que para el Superusuario
-	// se piden las bodegas de la empresa elegida con `GET /bodegas/empresa/:id` (mismo patrón
-	// que CU-20 en transferencias, y ya devuelve solo las activas); para el resto de roles
-	// basta `GET /bodegas`, que el backend acota a su propia empresa.
-	let bodegasDestino = $state<Bodega[]>([]);
-	$effect(() => {
-		const idEmpresa = createForm.id_empresa_destino;
-		if (!esSuperusuario) {
-			bodegasDestino = bodegas.filter((b) => b.activa);
-			return;
-		}
-		bodegasDestino = [];
-		if (idEmpresa) {
-			getWarehousesByEmpresa(idEmpresa).then((b) => (bodegasDestino = b)).catch(() => (bodegasDestino = []));
-		}
-	});
+	const puedeCrear = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
+	// CU-52: la empresa destinataria es siempre la del usuario y la fija el backend
+	// (sc-121). La bodega de destino debe estar activa: `GET /bodegas` ya viene acotado
+	// a la empresa del usuario.
+	const bodegasDestino = $derived(bodegas.filter((b) => b.activa));
 
 	async function load() {
 		loading = true;
 		error = '';
 		try {
-			// CU-53: el backend aplica los filtros; el no-superusuario ignora id_empresa
+			// CU-53: el backend aplica los filtros (siempre sobre la empresa del usuario)
 			ordenes = await getOrdenesIngreso({
 				buscar: search || undefined,
 				estado: filters.estado || undefined,
 				proveedor: filters.proveedor || undefined,
 				fecha_desde: filters.fecha_desde || undefined,
-				fecha_hasta: filters.fecha_hasta || undefined,
-				id_empresa: filters.id_empresa ? Number(filters.id_empresa) : undefined
+				fecha_hasta: filters.fecha_hasta || undefined
 			});
 		} catch (err: unknown) {
 			error = err instanceof Error ? err.message : 'Error al cargar órdenes de ingreso';
@@ -91,22 +72,18 @@
 		try { proveedores = await getProveedores({ activa: true }); } catch { /* sin permiso */ }
 		try { tiposEquipo = (await getCatalog({ activo: true })) as TipoEquipo[]; } catch { /* sin permiso */ }
 		try { bodegas = (await getWarehouses()) as Bodega[]; } catch { /* sin permiso */ }
-		// CU-52: solo el Superusuario necesita el listado de empresas; para el resto el
-		// endpoint responde 403 y se ignora sin romper el resto del formulario
-		try { empresas = await getEmpresas(); } catch { /* sin permiso */ }
 	});
 
 	// CU-53: cualquier cambio de filtro recarga el listado
 	$effect(() => {
 		search;
-		filters.estado; filters.proveedor; filters.fecha_desde; filters.fecha_hasta; filters.id_empresa;
+		filters.estado; filters.proveedor; filters.fecha_desde; filters.fecha_hasta;
 		load();
 	});
 
 	function openCreate() {
-		// CU-52: para los roles que no son Superusuario la empresa destinataria es la propia;
-		// se preselecciona para poder filtrar las bodegas de destino
-		createForm = { id_proveedor: 0, numero_documento: '', fecha_documento: '', id_empresa_destino: esSuperusuario ? 0 : ($authStore.id_empresa ?? 0), id_bodega_destino: 0, items: [] };
+		// CU-52: la empresa destinataria es la propia (sc-121)
+		createForm = { id_proveedor: 0, numero_documento: '', fecha_documento: '', id_empresa_destino: $authStore.id_empresa ?? 0, id_bodega_destino: 0, items: [] };
 		createError = '';
 		successMessage = '';
 		showCreate = true;
@@ -130,12 +107,6 @@
 		createForm.items = [...createForm.items];
 	}
 
-	// CU-52: al cambiar la empresa destinataria se descarta la bodega elegida antes
-	function onEmpresaChange(idEmpresa: number) {
-		createForm.id_empresa_destino = idEmpresa;
-		createForm.id_bodega_destino = 0;
-	}
-
 	async function handleCreate() {
 		createError = '';
 
@@ -152,10 +123,6 @@
 		}
 		if (!createForm.fecha_documento) {
 			createError = 'La fecha del documento es obligatoria.';
-			return;
-		}
-		if (esSuperusuario && !createForm.id_empresa_destino) {
-			createError = 'Debe seleccionar la empresa destinataria.';
 			return;
 		}
 		if (!createForm.id_bodega_destino) {
@@ -191,8 +158,6 @@
 				id_bodega_destino: createForm.id_bodega_destino,
 				items: createForm.items
 			};
-			// CU-52: solo el Superusuario indica la empresa; para el resto la fija el backend
-			if (esSuperusuario) payload.id_empresa_destino = createForm.id_empresa_destino;
 			const result = await createOrdenIngreso(payload);
 			showCreate = false;
 			// CU-52 poscondición: la orden queda registrada con su correlativo asignado
@@ -240,7 +205,7 @@
 		</div>
 	</div>
 
-	<!-- CU-53: filtros por estado, nombre del proveedor, rango de fechas y empresa -->
+	<!-- CU-53: filtros por estado, nombre del proveedor y rango de fechas (la empresa es la del usuario) -->
 	<div class="flex flex-wrap items-center gap-3 mb-4">
 		<div class="flex-1 min-w-[16rem] max-w-xs">
 			<SearchInput bind:value={search} placeholder="Buscar por correlativo o N.o documento..." />
@@ -255,17 +220,6 @@
 				<option value={e}>{e}</option>
 			{/each}
 		</select>
-		<!-- CU-53: la empresa destinataria solo la filtra el Superusuario; el resto ya
-		     está acotado a la suya por el backend -->
-		{#if esSuperusuario}
-			<select bind:value={filters.id_empresa} aria-label="Filtrar por empresa destinataria"
-				class="px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
-				<option value="">Todas las empresas</option>
-				{#each empresas as emp}
-					<option value={String(emp.id)}>{emp.nombre}</option>
-				{/each}
-			</select>
-		{/if}
 		<input type="date" bind:value={filters.fecha_desde} aria-label="Fecha del documento desde"
 			class="px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
 		<input type="date" bind:value={filters.fecha_hasta} aria-label="Fecha del documento hasta"
@@ -361,26 +315,11 @@
 				class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
 		</FormField>
 
-		<!-- CU-52: la empresa destinataria (Finet o Cable Mágico) solo la elige el
-		     Superusuario; para el resto de roles es la del usuario autenticado -->
-		{#if esSuperusuario}
-			<FormField label="Empresa destinataria" name="empresa" required>
-				<select id="empresa" value={createForm.id_empresa_destino} required
-					onchange={(e) => onEmpresaChange(Number((e.target as HTMLSelectElement).value))}
-					class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary">
-					<option value={0} disabled>Seleccione empresa</option>
-					{#each empresas as emp}
-						<option value={emp.id}>{emp.nombre}</option>
-					{/each}
-				</select>
-			</FormField>
-		{/if}
-
 		<FormField label="Bodega de destino" name="bodega" required helper="Solo bodegas activas de la empresa">
 			<select id="bodega" bind:value={createForm.id_bodega_destino} required disabled={bodegasDestino.length === 0}
 				class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary">
 				<option value={0} disabled>
-					{bodegasDestino.length === 0 ? (esSuperusuario ? 'Seleccione primero una empresa' : 'No hay bodegas activas en su empresa') : 'Seleccione una bodega'}
+					{bodegasDestino.length === 0 ? 'No hay bodegas activas en su empresa' : 'Seleccione una bodega'}
 				</option>
 				{#each bodegasDestino as b}
 					<option value={b.id_bodega}>{b.nombre}</option>

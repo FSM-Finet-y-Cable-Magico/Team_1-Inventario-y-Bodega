@@ -45,12 +45,12 @@
      `NotFoundException` (no existe / 404 genérico cross-empresa), `ForbiddenException`
      (permisos/empresa), `UnauthorizedException` (credenciales).
    - **Auditoría** con `AuditoriaService.create(...)` en toda mutación relevante.
-   - **Aislamiento de empresa** según el patrón del módulo (guard o manual con `esSuperusuario`).
+   - **Aislamiento de empresa** según el patrón del módulo (guard o manual con `actor.id_empresa`; no existe `SUPERUSUARIO`, sc-121).
    - Transacciones con `QueryRunner` si hay múltiples escrituras.
 3. **Controller:**
    ```ts
    @UseGuards(AuthGuard('jwt'), <RolesGuard|CompanyIsolationGuard>)
-   @Roles('ADMIN', 'SUPERUSUARIO')
+   @Roles('ADMIN')
    ```
    - Rutas REST en español consistentes (`/api/<recurso>`, plural).
    - `req.user` trae `{ id_usuario, nombre_usuario, id_empresa, roles }` (o usa `@CurrentUser()`).

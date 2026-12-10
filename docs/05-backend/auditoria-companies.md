@@ -13,7 +13,7 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
 | POST | `/api/auditoria` | `ADMIN` | Crear entrada manual (solo para peticiones manuales; el `create` real se usa automáticamente desde otros services). |
-| GET | `/api/auditoria` | `ADMIN`, `SUPERUSUARIO` | CU-08/09: listar con filtros y paginación. |
+| GET | `/api/auditoria` | `ADMIN` | CU-08/09: listar con filtros y paginación. |
 
 ### 2. Lógica del service
 
@@ -70,9 +70,9 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| GET | `/api/empresas` | `ADMIN`, `SUPERUSUARIO` | CU-06: lista de empresas (para selectores). |
-| GET | `/api/empresas/dashboard` | `SUPERUSUARIO` | CU-15: dashboard consolidado (ambas empresas). |
-| GET | `/api/empresas/mi-dashboard` | `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA`, `TECNICO_TERRENO` | CU-16: dashboard de la empresa del actor + CU-20 (transferencias pendientes). |
+| GET | `/api/empresas` | `ADMIN` | CU-06: lista de empresas (para selectores). |
+| GET | `/api/empresas/dashboard` | `ADMIN` | CU-15: ambas empresas si el `nombre_usuario` del ADMIN está en `DASHBOARD_CONSOLIDADO_USUARIOS` (sc-126); si no, solo la empresa del actor (sc-121). Devuelve `{ consolidado, dashboard_consolidado[] }`. El frontend lo usa para el ADMIN. |
+| GET | `/api/empresas/mi-dashboard` | `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO` | CU-16: dashboard de la empresa del actor + CU-20 (transferencias pendientes). |
 
 ### 2. Lógica del service
 
@@ -80,11 +80,30 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
   Es la fuente de verdad de empresas en todo el sistema (importada por `usuarios.service`,
   `auditoria.service`, `transferencias.service`). **No convertirla en tabla sin consultar al jefe.**
 - **`findAll()`**: devuelve el array para selectores (CU-06).
-- **`getDashboard()`** (CU-15): consolida `getEstadisticasEmpresa` de ambas empresas.
+- **`getDashboard(actor)`** (CU-15 / sc-126): consolida `getEstadisticasEmpresa` de ambas
+  empresas **solo** si `puedeVerDashboardConsolidado(actor)` (rol `ADMIN` + `nombre_usuario` en la
+  lista); si no, solo la empresa del actor. Devuelve `consolidado: boolean`.
+
+### Dashboard consolidado por configuración (sc-126)
+
+- **Quién:** ADMIN cuyo `nombre_usuario` (sin distinguir mayúsculas) esté en la variable de entorno
+  `DASHBOARD_CONSOLIDADO_USUARIOS` (lista separada por comas). Si la variable está vacía o no
+  existe rige `USUARIOS_DASHBOARD_CONSOLIDADO` de `src/companies/dashboard-consolidado.config.ts`
+  (por defecto `[]`, nadie). Otros roles nunca lo ven aunque estén en la lista.
+- **Solo lectura:** la lista solo cambia lo que devuelve `GET /empresas/dashboard`. No toca
+  `mi-dashboard`, notificaciones, transferencias, bajas, reportes ni ningún endpoint de escritura:
+  todo eso sigue aislado por la empresa del token (sc-121).
+- **Cambiarla:** editar `DASHBOARD_CONSOLIDADO_USUARIOS` en el `.env` de la VPS y recrear el
+  backend (`docker compose -f docker-compose.vps.yml up -d backend`). El usuario ve el cambio al
+  recargar el dashboard (no hace falta volver a iniciar sesión).
+- **Frontend:** `/dashboard` pide `getDashboard()` para el ADMIN y muestra una tarjeta por empresa
+  (la vista consolidada previa a sc-121). Si `consolidado` es `false` muestra el aviso de que el
+  usuario no está habilitado. Los demás roles siguen con `getMyDashboard()`.
+- **Pruebas:** `src/companies/dashboard-consolidado.spec.ts`.
 - **`getMiDashboard(actor)`** (CU-16): estadísticas de la empresa del actor +
-  `transferencias_pendientes` (CU-20) + `bajas_pendientes` (CU-78, solo ADMIN/SUPERUSUARIO).
+  `transferencias_pendientes` (CU-20) + `bajas_pendientes` (CU-78, solo ADMIN).
 - **`getTransferenciasPendientes(actor)`** (CU-20): movimientos `TRANSFERENCIA_PENDIENTE`,
-  agrupados por `referencia_id`; aislamiento por rol: SUPERUSUARIO ve todas, Admin solo las de su
+  agrupados por `referencia_id`; cada usuario ve solo las de su
   empresa (origen o destino). Se expone en la **campana de notificaciones** del Header.
 - **`getEstadisticasEmpresa(id, nombre)`**:
   - **CU-79:** `total_unidades` es el **inventario activo** (excluye `'Dado de baja'`) y

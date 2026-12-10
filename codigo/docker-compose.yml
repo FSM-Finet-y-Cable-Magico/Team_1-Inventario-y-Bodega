@@ -45,6 +45,21 @@ services:
       EXPORT_PDF_TIMEOUT_MS: ${EXPORT_PDF_TIMEOUT_MS:-}
       G3_INTEGRACION_URL: ${G3_INTEGRACION_URL:-}
       G3_INTEGRACION_API_KEY: ${G3_INTEGRACION_API_KEY:-}
+      # sc-120: sugerencia de columnas en la importación masiva (OpenRouter). Vacía = emparejar a mano.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      OPENROUTER_TIMEOUT_MS: ${OPENROUTER_TIMEOUT_MS:-}
+
+      # sc-118: feature flags por empresa (vacío = valor de feature-flags.config.ts)
+      FEATURE_USUARIOS_EMPRESA_1: ${FEATURE_USUARIOS_EMPRESA_1:-}
+      FEATURE_USUARIOS_EMPRESA_2: ${FEATURE_USUARIOS_EMPRESA_2:-}
+      FEATURE_JORNADA_EMPRESA_1: ${FEATURE_JORNADA_EMPRESA_1:-}
+      FEATURE_JORNADA_EMPRESA_2: ${FEATURE_JORNADA_EMPRESA_2:-}
+      # sc-119: trabajadores de la empresa (avisar a Terreno y CRM antes de activar)
+      FEATURE_TRABAJADORES_EMPRESA_1: ${FEATURE_TRABAJADORES_EMPRESA_1:-}
+      FEATURE_TRABAJADORES_EMPRESA_2: ${FEATURE_TRABAJADORES_EMPRESA_2:-}
+      # sc-126: ADMIN que ven el dashboard consolidado (vacío = dashboard-consolidado.config.ts)
+      DASHBOARD_CONSOLIDADO_USUARIOS: ${DASHBOARD_CONSOLIDADO_USUARIOS:-}
     depends_on:
       db:
         condition: service_healthy

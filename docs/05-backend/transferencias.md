@@ -9,11 +9,11 @@ el aislamiento es manual en el service.
 
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
-| POST | `/api/transferencias` | `ADMIN`, `SUPERUSUARIO` | CU-20: solicitar transferencia inter-empresa. |
-| PATCH | `/api/transferencias/:id/aprobar` | **solo `SUPERUSUARIO`** | CU-21: aprobar. |
-| PATCH | `/api/transferencias/:id/rechazar` | **solo `SUPERUSUARIO`** | CU-22: rechazar (motivo obligatorio). |
-| GET | `/api/transferencias/:id` | `ADMIN`, `SUPERUSUARIO` | CU-21: detalle. |
-| GET | `/api/transferencias` | `ADMIN`, `SUPERUSUARIO` | CU-23: listar con filtros `estado`, `id_empresa`, `fecha_inicio`, `fecha_fin`. |
+| POST | `/api/transferencias` | `ADMIN` | CU-20: solicitar transferencia inter-empresa. |
+| PATCH | `/api/transferencias/:id/aprobar` | `ADMIN` **de la empresa de destino** | CU-21: aprobar (sc-121). |
+| PATCH | `/api/transferencias/:id/rechazar` | `ADMIN` **de la empresa de destino** | CU-22: rechazar (motivo obligatorio, sc-121). |
+| GET | `/api/transferencias/:id` | `ADMIN` | CU-21: detalle. |
+| GET | `/api/transferencias` | `ADMIN` | CU-23: listar con filtros `estado`, `id_empresa`, `fecha_inicio`, `fecha_fin`. |
 
 ## 2. Concepto clave
 
@@ -37,15 +37,29 @@ El estado de una cabecera se **deriva** del primer movimiento (`referencia_id = 
   - Por unidad: debe pertenecer a la empresa del actor →
     `ForbiddenException('La unidad [...] no pertenece a su empresa.')`; estado debe ser `'En bodega'`;
     `id_bodega_actual` debe coincidir con `id_bodega_origen`.
+  - sc-129: ninguna unidad puede tener una `solicitud_baja` en `'Pendiente de aprobación'` →
+    `400` listando `serie (solicitud #N)`; hay que aprobar o rechazar la baja antes.
 - **Transacción (QueryRunner):** crea `Transferencia` + un `MovimientoInventario` por unidad con
   `tipo_movimiento: TRANSFERENCIA_PENDIENTE`, `cantidad: 1`, `referencia_id = id_transferencia`.
-- Audita `SOLICITAR_TRANSFERENCIA`. Respuesta: "Pendiente de aprobación del Superusuario".
+- Audita `SOLICITAR_TRANSFERENCIA`. Respuesta: "Pendiente de aprobación del Administrador de la empresa de destino".
+
+### Quién resuelve (sc-121, `exigirResolutor`)
+- Aprueba o rechaza el **`ADMIN` de la empresa de destino** (`actor.id_empresa === id_empresa_destino`);
+  si no → `403` *"Solo el Administrador de la empresa de destino puede aprobar o rechazar esta
+  transferencia."*
+- Quien registró la solicitud nunca resuelve la suya (`id_usuario_registro === actor.id_usuario`) →
+  `403` *"No puede aprobar ni rechazar una transferencia que usted mismo solicitó."* Como el
+  solicitante es de la empresa de origen, esto solo se activa si el usuario cambiara de empresa.
+- El listado y el detalle devuelven `id_empresa_destino` e `id_usuario_registro` para que el
+  frontend muestre los botones solo a quien puede usarlos.
 
 ### `aprobarTransferencia` (CU-21)
-- Busca movimientos `referencia_id + TRANSFERENCIA_PENDIENTE`; si no hay →
+- Exige el resolutor (arriba). Busca movimientos `referencia_id + TRANSFERENCIA_PENDIENTE`; si no hay →
   `NotFoundException('No existe una transferencia pendiente con ID [...]')`.
 - **CU-21 Excepción 1:** verifica que **ninguna unidad haya cambiado de estado** desde el registro;
   si alguna no está `'En bodega'` → `BadRequestException` listando seriales con su estado actual.
+- sc-129: también rechaza (`400`) si alguna unidad tiene una baja pendiente (cubre solicitudes
+  creadas antes de este cambio). Así la baja no queda trabada en la empresa de origen.
 - **Transacción:** actualiza cada movimiento a `TRANSFERENCIA_APROBADA` y **cambia la unidad**:
   `id_empresa = id_empresa_destino`, `id_bodega_actual = id_bodega_destino`.
 - Audita `APROBAR_TRANSFERENCIA`.
@@ -64,7 +78,7 @@ El estado de una cabecera se **deriva** del primer movimiento (`referencia_id = 
   `numero_serie`, `tipo_equipo` y `estado`.
 
 ### `consultarTransferencias` (CU-23)
-- No superusuario → filtra por `id_empresa_origen = :empresa OR id_empresa_destino = :empresa`.
+- Siempre filtra por `id_empresa_origen = :empresa OR id_empresa_destino = :empresa`.
 - Filtros: `id_empresa`, `fecha_inicio`/`fecha_fin`.
 - El filtro de estado acepta ambos formatos: `'PENDIENTE'` o `'TRANSFERENCIA_PENDIENTE'`.
 - Estado de cada cabecera derivado del primer movimiento. Incluye nombre del solicitante.

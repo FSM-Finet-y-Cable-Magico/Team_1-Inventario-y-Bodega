@@ -43,10 +43,10 @@
 
 	// CU-96: notificaciones persistidas de la campana (préstamo vencido +
 	// stock bajo umbral), con estado leída/no leída propio. Mismos actores
-	// que CU-46 (ADMIN_BODEGA/ADMIN/SUPERUSUARIO); un Técnico de terreno no
+	// que CU-46 (ADMIN_BODEGA/ADMIN); un Técnico de terreno no
 	// llama al endpoint (le respondería 403).
 	const puedeVerNotificaciones = $derived(
-		(user?.roles ?? []).some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r.nombre_rol))
+		(user?.roles ?? []).some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r.nombre_rol))
 	);
 	let notificaciones = $state<NotificacionCampana[]>([]);
 	let contadorNotificaciones = $state(0);

@@ -23,7 +23,7 @@ La base de datos es **PostgreSQL 16**. Se definen **3 artefactos** que conviven:
 
 ### `rol` — roles del sistema
 `id_rol` PK · `nombre_rol` UNIQUE NOT NULL · `descripcion`
-Roles en uso: `SUPERUSUARIO`, `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO`.
+Roles en uso: `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO`.
 
 ### `usuario` — usuarios
 `id_usuario` PK · `id_empresa` (nullable) · `nombre_completo` NOT NULL ·
@@ -57,7 +57,7 @@ FK → `tipo_equipo`.
 `motivo` (40) NOT NULL · `motivo_otro` (200) · `estado` (30) NOT NULL · `id_usuario_aprobador` ·
 `fecha_solicitud` · `fecha_resolucion` · `motivo_rechazo` (200)
 FK → `unidad_equipo`. Estados: `Pendiente de aprobación | Aprobada | Rechazada`.
-Solo la generan los técnicos de terreno: ADMIN/SUPERUSUARIO/ADMIN_BODEGA aplican la baja directa
+Solo la generan los técnicos de terreno: ADMIN/ADMIN_BODEGA aplican la baja directa
 y no crean fila aquí.
 
 ### `donacion` / `donacion_detalle` — donaciones de equipos dados de baja (CU-80)
@@ -212,6 +212,7 @@ Valores literales (con tildes, deben coincidir EXACTO en front y back):
 
 ```
 'En bodega' | 'Asignado a técnico' | 'Instalado en cliente' | 'En revisión' | 'En préstamo externo' | 'Dado de baja'
+| 'Asignado a trabajador'   -- sc-119, solo con el flag 'trabajadores'
 ```
 
 Máquina de transiciones permitidas (valida el backend en `UnitsService.transicionarEstado` y la
@@ -219,8 +220,9 @@ replica el frontend):
 
 | Estado actual | Estados destino permitidos |
 |---|---|
-| `En bodega` | `Asignado a técnico`, `En préstamo externo`, `Dado de baja` |
+| `En bodega` | `Asignado a técnico`, `En préstamo externo`, `Dado de baja`, `Asignado a trabajador` (sc-119, solo por `POST /trabajadores/:id/equipos`) |
 | `Asignado a técnico` | `Instalado en cliente`, `En bodega`, `En revisión` |
+| `Asignado a trabajador` | `En bodega`, `En revisión` (sc-119, por analogía con `Asignado a técnico`) |
 | `Instalado en cliente` | `En revisión` |
 | `En revisión` | `En bodega`, `En préstamo externo`, `Dado de baja` |
 | `En préstamo externo` | `En bodega`, `En revisión` |
@@ -256,9 +258,9 @@ Reglas asociadas:
 ### 2.3 Transferencias y estado de inventario
 - La solicitud de transferencia crea `transferencia_equipo` + un `movimiento_inventario` por unidad
   con `tipo_movimiento = TRANSFERENCIA_PENDIENTE`.
-- Al **aprobar** (solo SUPERUSUARIO): movimientos → `TRANSFERENCIA_APROBADA` y la unidad cambia
+- Al **aprobar** (ADMIN de la empresa de destino, sc-121): movimientos → `TRANSFERENCIA_APROBADA` y la unidad cambia
   `id_empresa` + `id_bodega_actual` al destino (CU-21).
-- Al **rechazar** (solo SUPERUSUARIO, motivo obligatorio ≤200, CU-22): movimientos →
+- Al **rechazar** (ADMIN de la empresa de destino, motivo obligatorio ≤200, CU-22): movimientos →
   `TRANSFERENCIA_RECHAZADA`, no toca inventario.
 - Antes de aprobar se verifica que todas las unidades sigan `En bodega` (CU-21 Excepción 1).
 
@@ -360,3 +362,15 @@ de `integracion_cierre`, `borrador_cierre` y `cierre_reparacion` y el `id_usuari
 movimientos (pueden venir de G3), y los identificadores externos (`id_ot`, `id_cliente_externo`,
 `id_servicio_externo`, `id_contrato_externo`) que pertenecen a G3/G8. En la BDD global de la VPS
 (`OMITIR_MIGRACIONES=true`) el esquema lo administra otro grupo, así que estas FK no se aplican allí.
+
+## sc-119 · Trabajadores de la empresa
+
+Cambios **solo aditivos** (`scripts/migrar.ts` + `database/init.sql`; la base es compartida):
+
+| Objeto | Detalle |
+|--------|---------|
+| `trabajador_empresa` | `id_trabajador` PK, `id_empresa` FK `empresa`, `rut` VARCHAR(12), `nombre_completo` VARCHAR(80), `direccion` VARCHAR(100), `comuna` VARCHAR(60) NULL, `telefono` VARCHAR(16), `email` VARCHAR(120) NULL, `tipo` VARCHAR(30) DEFAULT `'Trabajador de la empresa'`, `activo` BOOLEAN, `id_usuario_registro` FK `usuario`, `fecha_creacion`, `fecha_actualizacion`. **UNIQUE (`id_empresa`, `rut`)**. |
+| `inventario_trabajador` | Saldo de consumibles por trabajador: `id_trabajador` FK, `id_tipo_equipo` FK, `cantidad` NUMERIC(10,2) `CHECK (cantidad >= 0)`. **UNIQUE (`id_trabajador`, `id_tipo_equipo`)**. |
+| `unidad_equipo.id_trabajador_asignado` | INTEGER NULL, FK `trabajador_empresa` (en `migrar.ts` va por `RELACIONES_FISICAS`, `NOT VALID` + validación). |
+
+No se escribe en tablas de Terreno/CRM (`cliente`, etc.). Detalle en `docs/05-backend/trabajadores.md`.

@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { Rol } from './entities/rol.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { AuditoriaService } from 'src/auditoria/auditoria.service';
+import { esRolRetirado } from '../common/roles-equivalencia';
 
 // Roles · RolesService (servicio)
 // Administración de roles (apoyo de CU-02)
@@ -26,8 +27,10 @@ export class RolesService {
   }
 
   // Administración de roles (apoyo de CU-02)
+  // sc-121: el rol "superusuario" sigue en la tabla compartida, pero no se ofrece
   async findAll(): Promise<Rol[]> {
-    return this.rolRepository.find();
+    const roles = await this.rolRepository.find();
+    return roles.filter((r) => !esRolRetirado(r.nombre_rol));
   }
 
   // Administración de roles (apoyo de CU-02)

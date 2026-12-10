@@ -9,7 +9,7 @@ Registrando toma de inventario físico y ajuste de diferencias.
 
 ## 1. Endpoints
 
-`@UseGuards(AuthGuard('jwt'), RolesGuard)`. Roles: `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA`.
+`@UseGuards(AuthGuard('jwt'), RolesGuard)`. Roles: `ADMIN`, `ADMIN_BODEGA`.
 `RolesGuard` lee `@Roles` del método, por eso va en cada endpoint. Aislamiento por empresa manual en
 el service; fuera de la empresa la bodega o toma responde 404.
 

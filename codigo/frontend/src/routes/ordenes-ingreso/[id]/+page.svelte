@@ -43,7 +43,7 @@
 	// CU-54: los tres actores del CU pueden registrar la recepción, y solo se admite
 	// sobre órdenes en 'Pendiente de recepción' o 'Recepción parcial'
 	const puedeRecibir = $derived(
-		$userRoles.some((r) => ['SUPERUSUARIO', 'ADMIN', 'ADMIN_BODEGA'].includes(r)) &&
+		$userRoles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)) &&
 			orden !== null &&
 			orden.estado !== 'Completada'
 	);

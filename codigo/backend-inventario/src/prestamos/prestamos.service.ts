@@ -70,11 +70,6 @@ export class PrestamosService {
     private readonly dataSource: DataSource,
   ) {}
 
-  // Apoyo de CU-81, CU-82, CU-83, CU-84
-  private esSuperusuario(actor: ActorJwt): boolean {
-    return actor.roles?.includes('SUPERUSUARIO') === true;
-  }
-
   // Apoyo de CU-81
   private validarFormulario(dto: CreatePrestamoDto): {
     nombre: string;
@@ -157,10 +152,7 @@ export class PrestamosService {
     const errores: string[] = [];
     for (const ns of seriales) {
       const unidad = unidades.find((u) => u.serialNumber === ns);
-      if (
-        !unidad ||
-        (!this.esSuperusuario(actor) && unidad.id_empresa !== actor.id_empresa)
-      ) {
+      if (!unidad || unidad.id_empresa !== actor.id_empresa) {
         errores.push(`${ns}: Número de serie no encontrado.`);
         continue;
       }
@@ -276,7 +268,7 @@ export class PrestamosService {
       where: { id_bodega: dto.id_bodega_origen },
     });
     if (!bodega) throw new NotFoundException('Bodega no encontrada');
-    if (!this.esSuperusuario(actor) && bodega.id_empresa !== actor.id_empresa) {
+    if (bodega.id_empresa !== actor.id_empresa) {
       throw new NotFoundException('Bodega no encontrada');
     }
 
@@ -446,12 +438,9 @@ export class PrestamosService {
     // CU-83: este listado cubre los préstamos por lote; las reparaciones externas
     const where: Record<string, unknown> = { tipo: TIPO_PRESTAMO };
     if (filtros.estado) where.estado = filtros.estado;
-    // Aislamiento: solo el Superusuario puede filtrar por otra empresa
-    if (!this.esSuperusuario(actor)) {
-      where.id_empresa = actor.id_empresa;
-    } else if (filtros.id_empresa) {
-      where.id_empresa = filtros.id_empresa;
-    }
+    // Aislamiento: solo los préstamos de la empresa del actor (sc-121: el
+    // filtro id_empresa ya no permite ver otra empresa)
+    where.id_empresa = actor.id_empresa;
 
     const prestamos = await this.prestamoRepository.find({
       where,
@@ -543,10 +532,7 @@ export class PrestamosService {
       throw new NotFoundException(
         `No existe el préstamo con ID [${idPrestamo}].`,
       );
-    if (
-      !this.esSuperusuario(actor) &&
-      prestamo.id_empresa !== actor.id_empresa
-    ) {
+    if (prestamo.id_empresa !== actor.id_empresa) {
       throw new NotFoundException(
         `No existe el préstamo con ID [${idPrestamo}].`,
       );
@@ -881,10 +867,7 @@ export class PrestamosService {
       throw new NotFoundException(
         `No existe el préstamo con ID [${idPrestamo}].`,
       );
-    if (
-      !this.esSuperusuario(actor) &&
-      prestamo.id_empresa !== actor.id_empresa
-    ) {
+    if (prestamo.id_empresa !== actor.id_empresa) {
       throw new NotFoundException(
         `No existe el préstamo con ID [${idPrestamo}].`,
       );

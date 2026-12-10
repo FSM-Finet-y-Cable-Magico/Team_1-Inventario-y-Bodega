@@ -46,9 +46,10 @@ export class NotificacionesService {
     await this.generarPendientes();
     await this.purgarHistorialVencido();
 
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') === true;
-    const where: Record<string, unknown> = { leida: false };
-    if (!esSuperusuario) where.id_empresa = actor.id_empresa;
+    const where: Record<string, unknown> = {
+      leida: false,
+      id_empresa: actor.id_empresa,
+    };
 
     const filas = await this.notificacionRepository.find({
       where,
@@ -91,9 +92,10 @@ export class NotificacionesService {
   async marcarTodasLeidas(
     actor: ActorJwt,
   ): Promise<{ success: true; cantidad: number }> {
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') === true;
-    const where: Record<string, unknown> = { leida: false };
-    if (!esSuperusuario) where.id_empresa = actor.id_empresa;
+    const where: Record<string, unknown> = {
+      leida: false,
+      id_empresa: actor.id_empresa,
+    };
 
     const pendientes = await this.notificacionRepository.find({ where });
     if (pendientes.length === 0) return { success: true, cantidad: 0 };
@@ -104,12 +106,8 @@ export class NotificacionesService {
       .createQueryBuilder()
       .update(Notificacion)
       .set({ leida: true, fecha_leida: ahora })
-      .where('leida = false');
-    if (!esSuperusuario) {
-      query.andWhere('id_empresa = :idEmpresa', {
-        idEmpresa: actor.id_empresa,
-      });
-    }
+      .where('leida = false')
+      .andWhere('id_empresa = :idEmpresa', { idEmpresa: actor.id_empresa });
     await query.execute();
 
     await this.auditoriaService.create({
@@ -136,11 +134,7 @@ export class NotificacionesService {
     const notificacion = await this.notificacionRepository.findOne({
       where: { id_notificacion: id },
     });
-    const esSuperusuario = actor.roles?.includes('SUPERUSUARIO') === true;
-    if (
-      !notificacion ||
-      (!esSuperusuario && notificacion.id_empresa !== actor.id_empresa)
-    ) {
+    if (!notificacion || notificacion.id_empresa !== actor.id_empresa) {
       throw new NotFoundException('Notificación no encontrada');
     }
     return notificacion;
@@ -171,16 +165,22 @@ export class NotificacionesService {
       }
     }
 
-    // (A) Préstamo vencido, reutilizando la tabla de CU-83
-    const actorSistema: ActorJwt = {
-      id_usuario: 0,
-      id_empresa: 0,
-      roles: ['SUPERUSUARIO'],
-    };
-    const prestamos = await this.prestamosService.listar(
-      { estado: PRESTAMO_ACTIVO },
-      actorSistema,
-    );
+    // (A) Préstamo vencido, reutilizando la tabla de CU-83. El sistema consulta
+    // empresa por empresa (sc-121: ya no hay un rol que vea ambas a la vez).
+    const prestamos: Awaited<ReturnType<PrestamosService['listar']>> = [];
+    for (const empresa of EMPRESAS) {
+      const actorSistema: ActorJwt = {
+        id_usuario: 0,
+        id_empresa: empresa.id,
+        roles: ['ADMIN'],
+      };
+      prestamos.push(
+        ...(await this.prestamosService.listar(
+          { estado: PRESTAMO_ACTIVO },
+          actorSistema,
+        )),
+      );
+    }
     for (const p of prestamos) {
       const diasRestantes = p.dias_restantes as number | null;
       if (typeof diasRestantes !== 'number' || diasRestantes >= 0) continue;

@@ -14,6 +14,7 @@ import { Usuario } from '../usuarios/entities/usuario.entity';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CreateTransferenciaDto } from './dto/create-transferencia.dto';
 import { EMPRESAS } from '../companies/companies.service';
+import { SolicitudBaja } from '../bajas/entities/solicitud-baja.entity';
 
 const ESTADO_PENDIENTE = 'TRANSFERENCIA_PENDIENTE';
 const ESTADO_APROBADA = 'TRANSFERENCIA_APROBADA';
@@ -42,6 +43,27 @@ export class TransferenciasService {
     private readonly auditoriaService: AuditoriaService,
     private readonly dataSource: DataSource,
   ) {}
+
+  // sc-129: una unidad con solicitud de baja pendiente no se transfiere. Si se
+  // transfiriera, la baja quedaría en la empresa de origen sin poder resolverse.
+  private async validarSinBajaPendiente(unidades: UnidadEquipo[]) {
+    if (unidades.length === 0) return;
+    const pendientes = await this.dataSource.getRepository(SolicitudBaja).find({
+      where: {
+        id_unidad: In(unidades.map((u) => u.id_unidad)),
+        estado: 'Pendiente de aprobación',
+      },
+    });
+    if (pendientes.length === 0) return;
+    const series = new Map(unidades.map((u) => [u.id_unidad, u.serialNumber]));
+    const detalle = pendientes
+      .map((s) => `${series.get(s.id_unidad)} (solicitud #${s.id_solicitud})`)
+      .join(', ');
+    throw new BadRequestException(
+      `Las siguientes unidades tienen una solicitud de baja pendiente y no pueden transferirse: ${detalle}. ` +
+        'Apruebe o rechace la baja antes de transferirlas.',
+    );
+  }
 
   // CU-20 · Registrando solicitud de transferencia inter-empresa
   async registrarTransferencia(
@@ -82,6 +104,7 @@ export class TransferenciasService {
         );
       }
     }
+    await this.validarSinBajaPendiente(unidades);
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -137,7 +160,7 @@ export class TransferenciasService {
         estado: ESTADO_PENDIENTE,
         unidades_incluidas: unidades.length,
         message:
-          'Solicitud de transferencia registrada. Pendiente de aprobación del Superusuario.',
+          'Solicitud de transferencia registrada. Pendiente de aprobación del Administrador de la empresa de destino.',
       };
     } catch (error) {
       await queryRunner.rollbackTransaction();
@@ -147,11 +170,36 @@ export class TransferenciasService {
     }
   }
 
+  // sc-121: aprueba o rechaza el ADMIN de la empresa de DESTINO (ya no hay SUPERUSUARIO).
+  // Quien registró la solicitud nunca resuelve la suya.
+  private async exigirResolutor(idTransferencia: number, actor: any) {
+    const t = await this.transferenciaRepository.findOne({
+      where: { id_transferencia: idTransferencia },
+    });
+    if (!t) {
+      throw new NotFoundException(
+        `No existe una transferencia pendiente con ID [${idTransferencia}].`,
+      );
+    }
+    if (t.id_empresa_destino !== actor.id_empresa) {
+      throw new ForbiddenException(
+        'Solo el Administrador de la empresa de destino puede aprobar o rechazar esta transferencia.',
+      );
+    }
+    if (t.id_usuario_registro === actor.id_usuario) {
+      throw new ForbiddenException(
+        'No puede aprobar ni rechazar una transferencia que usted mismo solicitó.',
+      );
+    }
+    return t;
+  }
+
   // CU-21 · Aprobando transferencia inter-empresa
   async aprobarTransferencia(
     idTransferencia: number,
     actor: any,
   ): Promise<any> {
+    await this.exigirResolutor(idTransferencia, actor);
     const movimientos = await this.movimientoRepository.find({
       where: {
         referencia_id: idTransferencia,
@@ -181,6 +229,8 @@ export class TransferenciasService {
           `Corríjalas o elimínelas del listado antes de aprobar.`,
       );
     }
+    // sc-129: cubre bajas pedidas antes de este cambio (cuando aún se aceptaban)
+    await this.validarSinBajaPendiente(unidades);
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -249,6 +299,8 @@ export class TransferenciasService {
       );
     }
 
+    await this.exigirResolutor(idTransferencia, actor);
+
     const movimientos = await this.movimientoRepository.find({
       where: {
         referencia_id: idTransferencia,
@@ -292,10 +344,8 @@ export class TransferenciasService {
     });
     if (!t) throw new NotFoundException('Transferencia no encontrada');
 
-    // Aislamiento: un Admin solo ve transferencias donde participa su empresa
-    const isSuperusuario = actor.roles?.includes('SUPERUSUARIO');
+    // Aislamiento: solo se ven transferencias donde participa la empresa del actor
     if (
-      !isSuperusuario &&
       t.id_empresa_origen !== actor.id_empresa &&
       t.id_empresa_destino !== actor.id_empresa
     ) {
@@ -343,6 +393,9 @@ export class TransferenciasService {
 
     return {
       id_transferencia: t.id_transferencia,
+      // sc-121: el frontend muestra aprobar/rechazar solo al ADMIN de destino
+      id_empresa_destino: t.id_empresa_destino,
+      id_usuario_registro: t.id_usuario_registro,
       empresa_origen:
         mapaEmpresas.get(t.id_empresa_origen) ??
         `Empresa ${t.id_empresa_origen}`,
@@ -380,18 +433,14 @@ export class TransferenciasService {
     },
     actor: any,
   ): Promise<any[]> {
-    const isSuperusuario = actor.roles?.includes('SUPERUSUARIO');
-
     const query = this.transferenciaRepository
       .createQueryBuilder('t')
       .orderBy('t.fecha_transferencia', 'DESC');
 
-    if (!isSuperusuario) {
-      query.andWhere(
-        '(t.id_empresa_origen = :empresa OR t.id_empresa_destino = :empresa)',
-        { empresa: actor.id_empresa },
-      );
-    }
+    query.andWhere(
+      '(t.id_empresa_origen = :empresa OR t.id_empresa_destino = :empresa)',
+      { empresa: actor.id_empresa },
+    );
 
     if (filtros.id_empresa) {
       query.andWhere(
@@ -455,6 +504,8 @@ export class TransferenciasService {
 
       resultado.push({
         id_transferencia: t.id_transferencia,
+        id_empresa_destino: t.id_empresa_destino,
+        id_usuario_registro: t.id_usuario_registro,
         empresa_origen:
           mapaEmpresas.get(t.id_empresa_origen) ??
           `Empresa ${t.id_empresa_origen}`,

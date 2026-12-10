@@ -4,14 +4,14 @@
 
 ## 1. Endpoints
 
-Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)` + `@Roles('ADMIN', 'SUPERUSUARIO')`.
+Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)` + `@Roles('ADMIN')`.
 Aislamiento por empresa manual en el service (patrón de `transferencias`/`bajas`).
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | POST | `/api/donaciones` | Registra la donación (cabecera + detalles + auditoría en una transacción). |
 | POST | `/api/donaciones/validar` | Comprueba los datos de la institución **sin registrar nada** (lo usa el flujo encadenado de la baja). |
-| GET | `/api/donaciones` | Donaciones de la empresa del actor (el Superusuario ve ambas). |
+| GET | `/api/donaciones` | Donaciones de la empresa del actor. |
 | GET | `/api/donaciones/candidatas` | Unidades elegibles: `Dado de baja` con `motivo_baja = 'Donación a institución'` y sin donación previa. |
 | GET | `/api/donaciones/:id/pdf` | Resumen descargable (`application/pdf`, `Content-Disposition: attachment`). |
 

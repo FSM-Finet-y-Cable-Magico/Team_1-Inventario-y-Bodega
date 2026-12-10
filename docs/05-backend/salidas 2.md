@@ -8,9 +8,9 @@
 
 | Método | Ruta | Roles | CU |
 |--------|------|-------|----|
-| POST | `/api/salidas` | `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA` | CU-57/60 registrar salida (mixta o solo consumibles) |
+| POST | `/api/salidas` | `ADMIN`, `ADMIN_BODEGA` | CU-57/60 registrar salida (mixta o solo consumibles) |
 | GET | `/api/salidas` | ídem | listado de salidas (aislamiento manual por empresa) |
-| GET | `/api/tecnicos/:id/inventario` | `ADMIN`, `SUPERUSUARIO`, `ADMIN_BODEGA`, `TECNICO_TERRENO` (solo el propio) | CU-58 inventario personal |
+| GET | `/api/tecnicos/:id/inventario` | `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO` (solo el propio) | CU-58 inventario personal |
 | GET | `/api/unidades/serie/:numeroSerie?id_bodega=N` | 4 roles | CU-59 validación en vivo del NS |
 
 Guards: `@UseGuards(AuthGuard('jwt'), CompanyIsolationGuard, RolesGuard)` (patrón inventario).

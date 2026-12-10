@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { getEmpresas, generarReporteStock, getWarehouses, getCatalog, exportarReportePdf, exportarReporteExcel } from '$lib/api/index';
-	import type { Bodega, Empresa, ReporteStockFila, TipoEquipo } from '$lib/types';
+	import { generarReporteStock, getWarehouses, getCatalog, exportarReportePdf, exportarReporteExcel } from '$lib/api/index';
+	import type { Bodega, ReporteStockFila, TipoEquipo } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -9,7 +9,6 @@
 	import { RotateCw, Filter, FileDown, FileSpreadsheet } from '@lucide/svelte';
 
 	let filas = $state<ReporteStockFila[]>([]);
-	let empresas = $state<Empresa[]>([]);
 	let bodegas = $state<Bodega[]>([]);
 	let tipos = $state<TipoEquipo[]>([]);
 	let loading = $state(false);
@@ -17,19 +16,18 @@
 	let exporting = $state(false);
 	let exportError = $state('');
 	let filters = $state({ id_empresa: '', id_bodega: '', id_tipo_equipo: '' });
-	const esSuperusuario = $derived($userRoles.includes('SUPERUSUARIO'));
 	const empresaActual = $derived($currentUser?.id_empresa);
 
 	const filteredBodegas = $derived(
 		bodegas.filter((bodega) => {
-			const empresaFiltro = esSuperusuario ? filters.id_empresa : String(empresaActual ?? '');
+			const empresaFiltro = String(empresaActual ?? '');
 			return !empresaFiltro || String(bodega.id_empresa) === empresaFiltro;
 		}),
 	);
 
 	const filteredTipos = $derived(
 		tipos.filter((tipo) => {
-			const empresaFiltro = esSuperusuario ? filters.id_empresa : String(empresaActual ?? '');
+			const empresaFiltro = String(empresaActual ?? '');
 			return !empresaFiltro || String(tipo.id_empresa) === empresaFiltro;
 		}),
 	);
@@ -39,11 +37,6 @@
 	}
 
 	async function loadFilters() {
-		try {
-			empresas = esSuperusuario ? await getEmpresas() : [];
-		} catch {
-			empresas = [];
-		}
 		try {
 			bodegas = await getWarehouses();
 		} catch {
@@ -96,18 +89,6 @@
 		await loadReport();
 	});
 
-	function onEmpresaChange() {
-		if (filters.id_bodega && !filteredBodegas.some((bodega) => String(bodega.id_bodega) === filters.id_bodega)) {
-			filters.id_bodega = '';
-		}
-		if (
-			filters.id_tipo_equipo &&
-			!filteredTipos.some((tipo) => String(tipo.id_tipo_equipo) === filters.id_tipo_equipo)
-		) {
-			filters.id_tipo_equipo = '';
-		}
-	}
-
 	async function handleExportExcel() {
 		exporting = true;
 		exportError = '';
@@ -123,10 +104,6 @@
 			exporting = false;
 		}
 	}
-
-	$effect(() => {
-		if (!esSuperusuario && filters.id_empresa) filters.id_empresa = '';
-	});
 </script>
 
 <div class="max-w-7xl mx-auto">
@@ -167,18 +144,6 @@
 
 	<div class="bg-white border border-border rounded-lg p-4 mb-6">
 		<div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-			{#if esSuperusuario}
-			<div>
-				<label for="empresa-filter" class="block text-xs font-medium text-muted mb-1">Empresa</label>
-				<select id="empresa-filter" bind:value={filters.id_empresa} onchange={onEmpresaChange}
-					class="w-full px-3 py-2 border border-border rounded-md text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary">
-					<option value="">Todas</option>
-					{#each empresas as empresa}
-						<option value={String(empresa.id)}>{empresa.nombre}</option>
-					{/each}
-				</select>
-			</div>
-			{/if}
 
 			<div>
 				<label for="bodega-filter" class="block text-xs font-medium text-muted mb-1">Bodega</label>

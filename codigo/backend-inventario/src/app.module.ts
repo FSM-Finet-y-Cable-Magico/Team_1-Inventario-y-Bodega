@@ -25,6 +25,9 @@ import { SalidasModule } from './salidas/salidas.module';
 import { AlertasModule } from './alertas/alertas.module';
 import { NotificacionesModule } from './notificaciones/notificaciones.module';
 import { TomasInventarioModule } from './tomas-inventario/tomas-inventario.module';
+import { ImportacionInventarioModule } from './importacion-inventario/importacion-inventario.module';
+import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
+import { TrabajadoresModule } from './trabajadores/trabajadores.module';
 
 @Module({
   imports: [
@@ -46,6 +49,8 @@ import { TomasInventarioModule } from './tomas-inventario/tomas-inventario.modul
     }),
 
     // * -- Features.
+    // sc-118: feature flags por empresa (global, lo usan otros módulos)
+    FeatureFlagsModule,
     HealthModule,
     UsuariosModule,
     AuthModule,
@@ -66,6 +71,9 @@ import { TomasInventarioModule } from './tomas-inventario/tomas-inventario.modul
     AlertasModule,
     NotificacionesModule,
     TomasInventarioModule,
+    TrabajadoresModule,
+    // sc-120: importación masiva de inventario desde planilla
+    ImportacionInventarioModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

@@ -511,16 +511,28 @@ export class CatalogService {
   }
 
   // CU-29 · Adjuntando ficha técnica PDF a tipo de equipo
-  async adjuntarPdfPath(id: string, path: string, nombreOriginal?: string) {
+  // sc-128: solo tipos de la empresa del actor. Si el tipo no es de su empresa
+  // (o no existe) se borra el archivo recién subido y se responde 404.
+  async adjuntarPdfPath(
+    id: string,
+    path: string,
+    nombreOriginal: string | undefined,
+    idEmpresaContexto: number,
+  ) {
+    const descartarSubida = () => {
+      if (path && existsSync(path)) unlinkSync(path);
+    };
     const idNum = parseInt(id);
     if (isNaN(idNum)) {
+      descartarSubida();
       throw new BadRequestException('El ID provisto no es válido.');
     }
 
     const tipo = await this.catalogRepository.findOne({
-      where: { id_tipo_equipo: idNum },
+      where: { id_tipo_equipo: idNum, id_empresa: idEmpresaContexto },
     });
-    if (!tipo) {
+    if (!tipo || idEmpresaContexto == null) {
+      descartarSubida();
       throw new NotFoundException(
         'El tipo de equipo especificado no existe en el sistema.',
       );

@@ -40,7 +40,7 @@ export class CatalogController {
 
   // CU-24 · Creando tipo de equipo en el catálogo
   @Post()
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   async crearTipoEquipo(@Body() body: any, @CurrentUser() actor: any) {
     return this.catalogService.crearTipo({
       ...body,
@@ -50,7 +50,7 @@ export class CatalogController {
 
   // CU-25 · Consultando catálogo de tipos de equipo
   @Get()
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   async buscarCatalogo(@Query() query: any, @CurrentUser() actor: any) {
     return this.catalogService.consultar({
       categoria: query.categoria,
@@ -62,14 +62,14 @@ export class CatalogController {
 
   // CU-30 · Descargando ficha técnica de tipo de equipo
   @Get(':id/ficha-tecnica')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   async verFichaTecnica(@Param('id') id: string, @CurrentUser() actor: any) {
     return this.catalogService.obtenerFichaPdf(id, actor.id_empresa);
   }
 
   // CU-30 · Descargando ficha técnica de tipo de equipo
   @Get(':id/ficha-tecnica/archivo')
-  @Roles('ADMIN', 'SUPERUSUARIO', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
+  @Roles('ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO')
   async descargarFichaTecnica(
     @Param('id') id: string,
     @CurrentUser() actor: any,
@@ -98,7 +98,7 @@ export class CatalogController {
 
   // CU-26 · Editando tipo de equipo existente
   @Patch(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   async editarTipoEquipo(
     @Param('id') id: string,
     @Body() body: any,
@@ -113,7 +113,7 @@ export class CatalogController {
 
   // CU-27 · Desactivando tipo de equipo del catálogo
   @Delete(':id')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   async desactivarTipoEquipo(
     @Param('id') id: string,
     @CurrentUser() actor: any,
@@ -123,7 +123,7 @@ export class CatalogController {
 
   // CU-27 · Desactivando tipo de equipo del catálogo
   @Delete(':id/fisico')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   async eliminarTipoEquipoFisico(
     @Param('id') id: string,
     @CurrentUser() actor: any,
@@ -137,13 +137,19 @@ export class CatalogController {
 
   // CU-29 · Adjuntando ficha técnica PDF a tipo de equipo
   @Post(':id/ficha-tecnica')
-  @Roles('ADMIN', 'SUPERUSUARIO')
+  @Roles('ADMIN')
   @UseInterceptors(
     FileInterceptor('file', {
       storage: diskStorage({
         destination: './uploads/fichas_tecnicas',
         filename: (req, file, cb) => {
-          cb(null, `${req.params.id}${extname(file.originalname)}`);
+          // sc-128: nombre único por subida; antes era `${id}.pdf` y una subida
+          // a un tipo de otra empresa pisaba su archivo antes de validar.
+          // El archivo anterior del tipo se borra al asociar el nuevo.
+          cb(
+            null,
+            `${req.params.id}-${Date.now()}${extname(file.originalname)}`,
+          );
         },
       }),
       limits: { fileSize: 5 * 1024 * 1024 },
@@ -160,7 +166,11 @@ export class CatalogController {
       },
     }),
   )
-  async subirFichaPdf(@Param('id') id: string, @UploadedFile() file: any) {
+  async subirFichaPdf(
+    @Param('id') id: string,
+    @UploadedFile() file: any,
+    @CurrentUser() actor: { id_empresa: number },
+  ) {
     if (!file) {
       throw new BadRequestException('Archivo PDF no recibido.');
     }
@@ -169,6 +179,7 @@ export class CatalogController {
       id,
       file.path,
       file.originalname,
+      actor.id_empresa,
     );
   }
 }
