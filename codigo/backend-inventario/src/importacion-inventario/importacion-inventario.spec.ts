@@ -12,11 +12,13 @@ import {
   ajustarSerie,
   interpretarFecha,
   OPCIONES_POR_DEFECTO,
+  Resoluciones,
   validarFilas,
 } from './validacion';
 import {
   interpretarMapeo,
   interpretarOpciones,
+  interpretarResoluciones,
   puedeConfirmar,
 } from './importacion-inventario.service';
 
@@ -375,6 +377,7 @@ describe('validación de filas', () => {
     filas: string[][],
     c = ctx(),
     opciones = OPCIONES_POR_DEFECTO,
+    resoluciones?: Resoluciones,
   ) =>
     validarFilas(
       columnas,
@@ -383,6 +386,7 @@ describe('validación de filas', () => {
       mapeo,
       opciones,
       c,
+      resoluciones,
     );
 
   it('acepta unidades y consumibles válidos y calcula la garantía', () => {
@@ -485,9 +489,6 @@ describe('validación de filas', () => {
     );
     expect(avisos).toMatch(/Diferencia en MAC/);
     expect(avisos).toMatch(/Diferencia en modelo: planilla "M9", sistema "M1"/);
-    expect(avisos).toMatch(
-      /Sin efecto por omitirse: La bodega "Bodega No Existe" no existe/,
-    );
     expect(r.resumen.unidades + r.resumen.consumibles).toBe(0);
     // Sin filas nuevas no se puede confirmar
     expect(puedeConfirmar(r)).toBe(false);
@@ -623,7 +624,9 @@ describe('validación de filas', () => {
       ['Conector Prueba', '', '', 'Bodega Este', '', '', '', '', ''],
     ]);
     const e = r.filas.map((f) => f.errores.join(' '));
-    expect(e[0]).toMatch(/no existe en el catálogo/);
+    // sc-158: un tipo inexistente se propone crear (ver "resolver valores")
+    expect(e[0]).toBe('');
+    expect(r.filas[0].datos?.tipo_nuevo).toBe(true);
     expect(e[1]).toMatch(/inactivo/);
     expect(e[2]).toMatch(/no está activa/);
     expect(e[3]).toMatch(/no admitido/);
@@ -780,6 +783,272 @@ describe('validación de filas', () => {
       opciones,
     );
     expect(enSistema.filas[0].omitida).toBe(true);
+  });
+
+  describe('sc-158: resolver tipos y bodegas escritos de otra forma', () => {
+    const fila = (tipo: string, bodega: string, serie = '', cant = '') => [
+      tipo,
+      serie,
+      cant,
+      bodega,
+      '',
+      '',
+      '',
+      '',
+      '',
+    ];
+
+    it('bodegas: mismo nombre con otras mayúsculas/signos se acepta; parecidas se confirman', () => {
+      const r = validar([
+        fila('ONT Prueba', 'bodega-norte', 'SN-1001'),
+        fila('ONT Prueba', 'BODEGA  NORTE.', 'SN-1002'),
+        fila('ONT Prueba', 'Norte', 'SN-1003'),
+        fila('ONT Prueba', 'Bodega Nrote', 'SN-1004'),
+        fila('ONT Prueba', 'Bdg Este', 'SN-1005'),
+      ]);
+      expect(r.filas[0].errores).toEqual([]);
+      expect(r.filas[1].errores).toEqual([]);
+      expect(r.filas.map((f) => f.datos?.id_bodega ?? null)).toEqual([
+        1,
+        1,
+        null,
+        null,
+        null,
+      ]);
+      for (const f of r.filas.slice(2)) {
+        expect(f.errores[0]).toMatch(
+          /No encontramos la bodega .* ¿Se refiere a/,
+        );
+      }
+      const norte = r.valores_a_resolver.find((x) => x.valor === 'Norte')!;
+      expect(norte).toMatchObject({
+        campo: 'bodega',
+        filas: 1,
+        origen: 'pendiente',
+        resolucion: { accion: 'existente', id: 1 },
+      });
+      expect(norte.candidatos).toEqual([expect.objectContaining({ id: 1 })]);
+      expect(norte.candidatos[0].puntaje).toBeGreaterThanOrEqual(90);
+      // confirmadas por el usuario
+      const ok = validar(
+        r.filas.map((f) => [
+          'ONT Prueba',
+          f.valores.numero_serie!,
+          '',
+          f.valores.bodega!,
+          '',
+          '',
+          '',
+          '',
+          '',
+        ]),
+        ctx(),
+        OPCIONES_POR_DEFECTO,
+        {
+          tipos: {},
+          bodegas: {
+            Norte: { accion: 'existente', id: 1 },
+            'Bodega Nrote': { accion: 'existente', id: 1 },
+            'Bdg Este': { accion: 'existente', id: 4 },
+          },
+        },
+      );
+      expect(ok.filas.map((f) => f.datos?.id_bodega)).toEqual([1, 1, 1, 1, 4]);
+    });
+
+    it('bodega inexistente: aviso claro, esas filas no se importan y el resto sí', () => {
+      const filas = [
+        fila('ONT Prueba', 'Bodega Sur Oriente', 'SN-1010'),
+        fila('ONT Prueba', 'Bodega Sur Oriente', 'SN-1011'),
+        fila('ONT Prueba', 'Bodega Norte', 'SN-1012'),
+      ];
+      const r = validar(filas);
+      expect(r.filas.map((f) => f.errores)).toEqual([[], [], []]);
+      expect(r.filas.map((f) => f.omitida)).toEqual([true, true, false]);
+      expect(r.filas[0].advertencias[0]).toMatch(
+        /no existe en su empresa: esta fila no se importa/,
+      );
+      expect(r.valores_a_resolver[0]).toMatchObject({
+        campo: 'bodega',
+        filas: 2,
+        origen: 'automatica',
+        resolucion: { accion: 'omitir' },
+        candidatos: [],
+      });
+      expect(puedeConfirmar(r)).toBe(true);
+      // aunque el cliente envíe una asignación, no se acepta
+      const forzada = validar(filas, ctx(), OPCIONES_POR_DEFECTO, {
+        tipos: {},
+        bodegas: { 'Bodega Sur Oriente': { accion: 'existente', id: 4 } },
+      });
+      expect(forzada.filas[0].omitida).toBe(true);
+    });
+
+    it('bodega parecida: hay que confirmarla o dejar las filas sin importar', () => {
+      const filas = [fila('ONT Prueba', 'Bodega Esste', 'SN-1013')];
+      const sin = validar(filas);
+      expect(sin.filas[0].errores[0]).toMatch(
+        /No encontramos la bodega "Bodega Esste". ¿Se refiere a "Bodega Este"\?/,
+      );
+      expect(sin.valores_a_resolver[0]).toMatchObject({
+        campo: 'bodega',
+        origen: 'pendiente',
+        candidatos: [expect.objectContaining({ id: 4 })],
+      });
+      const si = validar(filas, ctx(), OPCIONES_POR_DEFECTO, {
+        tipos: {},
+        bodegas: { 'Bodega Esste': { accion: 'existente', id: 4 } },
+      });
+      expect(si.filas[0].errores).toEqual([]);
+      expect(si.filas[0].datos?.id_bodega).toBe(4);
+      const no = validar(filas, ctx(), OPCIONES_POR_DEFECTO, {
+        tipos: {},
+        bodegas: { 'Bodega Esste': { accion: 'omitir' } },
+      });
+      expect(no.filas[0].omitida).toBe(true);
+      // no se puede confirmar una bodega que no es la sugerida
+      const otra = validar(filas, ctx(), OPCIONES_POR_DEFECTO, {
+        tipos: {},
+        bodegas: { 'Bodega Esste': { accion: 'existente', id: 1 } },
+      });
+      expect(otra.filas[0].errores[0]).toMatch(/no es una de las sugeridas/);
+    });
+
+    it('abreviaturas con error de tipeo y el mismo valor escrito distinto se agrupan', () => {
+      const r = validar([
+        fila('ONT Prueba', 'Bdg Nrte', 'SN-1060'),
+        fila('Equipo Nuevo Z', 'Bodega Norte', 'SN-1061'),
+        fila('equipo-nuevo-z', 'Bodega Norte', 'SN-1062'),
+      ]);
+      expect(r.filas[0].errores[0]).toMatch(/¿Se refiere a "Bodega Norte"\?/);
+      expect(r.filas[1].errores).toEqual([]);
+      expect(r.filas[2].errores).toEqual([]);
+      const nuevos = r.valores_a_resolver.filter(
+        (x) => x.campo === 'tipo_equipo',
+      );
+      expect(nuevos).toHaveLength(1);
+      expect(nuevos[0].filas).toBe(2);
+      // la elección del usuario aplica aunque venga con otras mayúsculas
+      const elegido = validar(
+        [fila('equipo-nuevo-z', 'Bodega Norte', 'SN-1063')],
+        ctx(),
+        OPCIONES_POR_DEFECTO,
+        {
+          tipos: { 'Equipo Nuevo Z': { accion: 'existente', id: 10 } },
+          bodegas: {},
+        },
+      );
+      expect(elegido.filas[0].datos?.id_tipo_equipo).toBe(10);
+    });
+
+    it('números distintos nunca se confunden', () => {
+      const r = validar([fila('ONT Prueba', 'Bodega Norte 2', 'SN-1020')]);
+      expect(r.filas[0].omitida).toBe(true);
+      expect(r.filas[0].advertencias[0]).toMatch(/no existe en su empresa/);
+    });
+
+    it('tipo escrito de otra forma se reconoce; inexistente se propone crear', () => {
+      const r = validar([
+        fila('ont-prueba', 'Bodega Norte', 'SN-1030'),
+        fila('Router Nuevo X', 'Bodega Norte', 'SN-1031'),
+        fila('router nuevo x', 'Bodega Norte', 'SN-1032'),
+        fila('Cinta Aislante', 'Bodega Norte', '', '10'),
+      ]);
+      expect(r.filas.map((f) => f.errores)).toEqual([[], [], [], []]);
+      expect(r.filas[0].datos).toMatchObject({
+        id_tipo_equipo: 10,
+        tipo_nuevo: false,
+      });
+      // "Router Nuevo X" y "router nuevo x" son el mismo tipo nuevo
+      expect(r.filas[1].datos?.id_tipo_equipo).toBe(
+        r.filas[2].datos?.id_tipo_equipo,
+      );
+      expect(r.filas[1].datos?.id_tipo_equipo).toBeLessThan(0);
+      expect(r.tipos_nuevos).toEqual([
+        expect.objectContaining({
+          nombre: 'Router Nuevo X',
+          requiereSerialNumber: true,
+          categoria: 'Otro',
+          filas: 2,
+        }),
+        expect.objectContaining({
+          nombre: 'Cinta Aislante',
+          requiereSerialNumber: false,
+          unidadMedida: 'Unidad',
+          categoria: 'Consumible otro',
+          filas: 1,
+        }),
+      ]);
+      expect(r.filas[3].datos).toMatchObject({
+        clase: 'consumible',
+        cantidad: 10,
+        stock_actual: 0,
+      });
+      const v = r.valores_a_resolver.find((x) => x.valor === 'Router Nuevo X')!;
+      expect(v.resolucion).toMatchObject({
+        accion: 'crear',
+        nombre: 'Router Nuevo X',
+        requiereSerialNumber: true,
+      });
+    });
+
+    it('el usuario puede editar el tipo nuevo o asignarlo a uno existente', () => {
+      const filas = [fila('Rtr Nvo', 'Bodega Norte', 'SN-1040')];
+      const editado = validar(filas, ctx(), OPCIONES_POR_DEFECTO, {
+        tipos: {
+          'Rtr Nvo': {
+            accion: 'crear',
+            nombre: 'Router Nuevo',
+            categoria: 'ONT/ONU',
+            marca: 'Huawei',
+            modelo: 'AX3',
+          },
+        },
+        bodegas: {},
+      });
+      expect(editado.tipos_nuevos[0]).toMatchObject({
+        nombre: 'Router Nuevo',
+        categoria: 'ONT/ONU',
+        marca: 'Huawei',
+        modelo: 'AX3',
+      });
+      const asignado = validar(filas, ctx(), OPCIONES_POR_DEFECTO, {
+        tipos: { 'Rtr Nvo': { accion: 'existente', id: 10 } },
+        bodegas: {},
+      });
+      expect(asignado.filas[0].datos?.id_tipo_equipo).toBe(10);
+      expect(asignado.tipos_nuevos).toEqual([]);
+      // no se crea un tipo que ya existe con ese nombre
+      const duplicado = validar(filas, ctx(), OPCIONES_POR_DEFECTO, {
+        tipos: { 'Rtr Nvo': { accion: 'crear', nombre: 'ONT prueba' } },
+        bodegas: {},
+      });
+      expect(duplicado.filas[0].errores[0]).toMatch(/Ya existe el tipo/);
+    });
+
+    it('un tipo nuevo usado con y sin serie es error', () => {
+      const r = validar([
+        fila('Equipo Raro', 'Bodega Norte', 'SN-1050'),
+        fila('Equipo Raro', 'Bodega Norte', '', '5'),
+      ]);
+      expect(r.filas[0].errores).toEqual([]);
+      expect(r.filas[1].errores[0]).toMatch(/debe ser igual en todas/);
+    });
+
+    it('interpretarResoluciones valida la forma', () => {
+      expect(interpretarResoluciones(undefined)).toEqual({
+        tipos: {},
+        bodegas: {},
+      });
+      expect(
+        interpretarResoluciones(
+          '{"tipos":{"x":{"accion":"existente","id":3}},"bodegas":{}}',
+        ).tipos.x,
+      ).toEqual({ accion: 'existente', id: 3 });
+      expect(() =>
+        interpretarResoluciones({ tipos: { x: { accion: 'borrar' } } }),
+      ).toThrow(/inválidas/);
+    });
   });
 
   it('empresa: nadie importa en otra empresa (sc-121), sí en la propia', () => {

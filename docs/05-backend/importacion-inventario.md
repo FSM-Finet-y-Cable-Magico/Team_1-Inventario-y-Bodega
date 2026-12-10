@@ -89,7 +89,37 @@ Si una serie es inválida y una opción la arreglaría, el error indica qué opc
 fechas no requieren opción: se reconocen solas (tabla anterior). Un `formato_fecha` enviado por
 un cliente anterior se ignora.
 
-### 2.3 Resultado de la confirmación (sc-156)
+### 2.3 Tipos de equipo y bodegas escritos de otra forma (sc-158)
+
+Los nombres se comparan sin distinguir mayúsculas, tildes, signos ni espacios
+(`bodega-finet central` = `Bodega Finet Central`): eso cuenta como exacto. Si no calza así,
+se buscan parecidos (`coincidencia.ts`): sin palabras genéricas (`Bodega`, `Bdg`, `de`…),
+todas las palabras contenidas en un solo nombre, o error de tipeo menor (distancia de edición
+≤ 20 %). Los números deben coincidir exactos (`Bodega 2` nunca es `Bodega 3`). Cada valor
+distinto de la planilla se resuelve una sola vez y aplica a todas sus filas; la vista previa
+muestra `valor original → valor resuelto`.
+
+`POST …/validar` y `…/confirmar` aceptan el campo `resoluciones` (JSON) con lo que decidió el
+usuario, y la respuesta de validar trae `valores_a_resolver` (valor, filas, candidatos con
+puntaje 0–100, resolución y origen `automatica`/`usuario`/`pendiente`) y `tipos_nuevos`.
+
+**Tipos de equipo:**
+- Parecido a uno del catálogo → se propone ese (el usuario puede cambiarlo).
+- No existe → se propone **crearlo en el catálogo** con el nombre de la planilla. El usuario
+  puede editar nombre, categoría, marca y modelo, o asignarlo a un tipo existente. Si sus filas
+  traen serie se crea "con número de serie"; si traen stock total, como consumible por
+  `Unidad`. Mezclar ambos es error. Se crea en la **misma transacción** de la importación, con
+  `log_auditoria` `CREAR` sobre `tipo_equipo`. Marca y modelo quedan "Por definir" si no se
+  indican.
+
+**Bodegas** (no se crean desde la importación):
+- Parecida a una existente → modal "No encontramos la bodega X. ¿Se refiere a Y?": asignar esas
+  filas a la sugerida o dejarlas sin importar. Mientras no se decida, las filas quedan con error.
+- Sin ninguna parecida → aviso: esas filas **no se importan** (quedan omitidas) y el resto de
+  la planilla sí. Hay que crear la bodega en Bodegas o corregir la planilla.
+- Solo se puede elegir entre las bodegas sugeridas de la empresa del usuario.
+
+### 2.4 Resultado de la confirmación (sc-156)
 
 `POST …/confirmar` devuelve, además del resumen, `data.importados`: una fila por registro que
 entró (`fila`, `clase`, `id_unidad`, `numero_serie`, `tipo_equipo`, `modelo`, `bodega`, `estado`,

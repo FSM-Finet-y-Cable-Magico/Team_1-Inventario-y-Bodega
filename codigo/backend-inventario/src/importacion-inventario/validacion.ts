@@ -5,6 +5,11 @@ import {
   Mapeo,
   normalizarTexto,
 } from './campos';
+import {
+  buscarCoincidencia,
+  candidatosOrdenados,
+  claveNombre,
+} from './coincidencia';
 
 // sc-120 · Validación determinista de las filas importadas.
 // Reutiliza las reglas del registro manual (CU-28/CU-31/CU-32/CU-38):
@@ -90,8 +95,10 @@ export interface UnidadExistente {
 export interface DatosFila {
   clase: 'unidad' | 'consumible';
   id_empresa: number;
+  // Negativo si el tipo es nuevo (se crea al confirmar; ver tipos_nuevos)
   id_tipo_equipo: number;
   tipo_equipo: string;
+  tipo_nuevo: boolean;
   id_bodega: number;
   bodega: string;
   numero_serie: string | null;
@@ -119,8 +126,80 @@ export interface FilaValidada {
   advertencias: string[];
 }
 
+// sc-158: cómo resolver un valor de tipo/bodega que no calza exacto.
+// La clave es el texto de la planilla (sin espacios al inicio/fin).
+export type ResolucionTipo =
+  | { accion: 'existente'; id: number }
+  | {
+      accion: 'crear';
+      nombre: string;
+      categoria?: string;
+      marca?: string;
+      modelo?: string;
+    };
+// Las bodegas no se crean desde la importación: se confirma una existente
+// parecida o las filas se dejan sin importar
+export type ResolucionBodega =
+  | { accion: 'existente'; id: number }
+  | { accion: 'omitir' };
+export interface Resoluciones {
+  tipos: Record<string, ResolucionTipo>;
+  bodegas: Record<string, ResolucionBodega>;
+}
+export const SIN_RESOLUCIONES: Resoluciones = { tipos: {}, bodegas: {} };
+
+export const CATEGORIAS_TIPO = [
+  'ONT/ONU',
+  'Decodificador',
+  'Splitter',
+  'Herramienta',
+  'Consumible fibra óptica',
+  'Consumible conector',
+  'Consumible otro',
+  'Otro',
+];
+
+// Un valor distinto de la planilla que no calzó exacto, con su resolución
+export interface ValorAResolver {
+  campo: 'tipo_equipo' | 'bodega';
+  valor: string;
+  filas: number;
+  // automatica = el sistema la propone; usuario = la eligió el usuario;
+  // pendiente = falta elegir (las filas quedan con error)
+  origen: 'automatica' | 'usuario' | 'pendiente';
+  resolucion:
+    | { accion: 'existente'; id: number; nombre: string }
+    | { accion: 'omitir' }
+    | {
+        accion: 'crear';
+        nombre: string;
+        categoria: string;
+        marca: string;
+        modelo: string;
+        requiereSerialNumber: boolean | null;
+      }
+    | null;
+  candidatos: { id: number; nombre: string; puntaje: number }[];
+  error: string | null;
+}
+
+// Tipo de equipo que no existe en el catálogo y se crea al confirmar
+export interface TipoNuevo {
+  id_temporal: number;
+  nombre: string;
+  categoria: string;
+  marca: string;
+  modelo: string;
+  requiereSerialNumber: boolean;
+  unidadMedida: string | null;
+  fila: number;
+  filas: number;
+}
+
 export interface ResultadoValidacion {
   filas: FilaValidada[];
+  tipos_nuevos: TipoNuevo[];
+  valores_a_resolver: ValorAResolver[];
   resumen: {
     total: number;
     validas: number;
@@ -278,6 +357,7 @@ export function validarFilas(
   mapeo: Mapeo,
   opciones: OpcionesNormalizacion,
   ctx: ContextoValidacion,
+  resoluciones: Resoluciones = SIN_RESOLUCIONES,
 ): ResultadoValidacion {
   const indice = new Map<CampoImportacion, number>();
   for (const campo of CAMPOS_IMPORTACION) {
@@ -285,6 +365,20 @@ export function validarFilas(
     if (col) indice.set(campo, columnas.indexOf(col));
   }
   const hoyIso = fechaLocalIso(ctx.hoy);
+  const tiposNuevos = new Map<string, TipoNuevo>();
+  const valores = new Map<string, ValorAResolver>();
+  // Las elecciones del usuario se buscan sin distinguir mayúsculas, tildes ni
+  // signos: "Router X" y "router-x" son el mismo valor
+  const porClave = <T>(r: Record<string, T>) =>
+    Object.fromEntries(
+      Object.entries(r).map(([k, x]) => [claveNombre(k), x]),
+    ) as Record<string, T>;
+  const normalizadas: Resoluciones = {
+    tipos: porClave(resoluciones.tipos),
+    bodegas: porClave(resoluciones.bodegas),
+  };
+  const resolverTipo = crearResolutorTipos(ctx, normalizadas, valores);
+  const resolverBodega = crearResolutorBodegas(ctx, normalizadas, valores);
   const seriesArchivo = new Map<string, number>();
   const consumiblesArchivo = new Map<string, number>();
   const macsArchivo = new Map<string, number>();
@@ -324,65 +418,33 @@ export function validarFilas(
       }
     }
 
-    // Tipo de equipo
+    // Tipo de equipo y bodega (sc-158): exactos, reconocidos aunque estén
+    // escritos de otra forma, o resueltos por el usuario en "Resolver valores"
     let tipo: TipoContexto | undefined;
     if (!v('tipo_equipo')) {
       errores.push('El tipo de equipo es obligatorio.');
     } else {
-      const buscado = v('tipo_equipo');
-      const candidatos = ctx.tipos.filter(
-        (t) =>
-          t.id_empresa === idEmpresa &&
-          (/^\d+$/.test(buscado)
-            ? t.id_tipo_equipo === Number(buscado)
-            : normalizarTexto(t.nombre) === normalizarTexto(buscado)),
-      );
-      if (candidatos.length === 0) {
-        errores.push(
-          `El tipo de equipo "${buscado}" no existe en el catálogo de la empresa.`,
-        );
-      } else if (candidatos.length > 1) {
-        errores.push(
-          `Hay más de un tipo de equipo llamado "${buscado}"; use su id.`,
-        );
-      } else if (!candidatos[0].activo) {
-        errores.push(
-          `El tipo de equipo "${candidatos[0].nombre}" está inactivo.`,
-        );
-      } else if (
-        candidatos[0].requiereSerialNumber === null ||
-        candidatos[0].requiereSerialNumber === undefined
-      ) {
-        errores.push(
-          `El tipo de equipo "${candidatos[0].nombre}" no tiene definido si requiere número de serie. Contacte al administrador.`,
-        );
+      const r = resolverTipo(v('tipo_equipo'), idEmpresa);
+      if (r.error) {
+        errores.push(r.error);
+      } else if (r.crear) {
+        tipo = registrarTipoNuevo(r.crear, v, numero, tiposNuevos, errores);
       } else {
-        tipo = candidatos[0];
+        tipo = r.tipo;
       }
+      if (r.aviso) advertencias.push(r.aviso);
     }
 
-    // Bodega
     let bodega: BodegaContexto | undefined;
+    let omitirPor: string | undefined;
     if (!v('bodega')) {
       errores.push('La bodega es obligatoria.');
     } else {
-      const buscada = v('bodega');
-      const candidatas = ctx.bodegas.filter(
-        (b) =>
-          b.id_empresa === idEmpresa &&
-          (/^\d+$/.test(buscada)
-            ? b.id_bodega === Number(buscada)
-            : normalizarTexto(b.nombre) === normalizarTexto(buscada)),
-      );
-      if (candidatas.length === 0) {
-        errores.push(`La bodega "${buscada}" no existe en la empresa.`);
-      } else if (candidatas.length > 1) {
-        errores.push(`Hay más de una bodega llamada "${buscada}"; use su id.`);
-      } else if (!candidatas[0].activa) {
-        errores.push(`La bodega "${candidatas[0].nombre}" no está activa.`);
-      } else {
-        bodega = candidatas[0];
-      }
+      const r = resolverBodega(v('bodega'), idEmpresa);
+      if (r.omitir) omitirPor = r.omitir;
+      else if (r.error) errores.push(r.error);
+      else bodega = r.bodega;
+      if (r.aviso) advertencias.push(r.aviso);
     }
 
     // Estado
@@ -528,6 +590,7 @@ export function validarFilas(
         id_empresa: idEmpresa,
         id_tipo_equipo: tipo.id_tipo_equipo,
         tipo_equipo: tipo.nombre,
+        tipo_nuevo: tipo.id_tipo_equipo < 0,
         id_bodega: bodega.id_bodega,
         bodega: bodega.nombre,
         numero_serie: esUnidad ? serie : null,
@@ -609,10 +672,26 @@ export function validarFilas(
         advertencias: [...avisos, ...advertencias],
       };
     }
+    // sc-158: bodega inexistente o filas que el usuario decidió no importar.
+    // Si la fila además tiene otros errores, sigue siendo un error.
+    if (omitirPor) {
+      if (errores.length > 0) {
+        errores.push(omitirPor);
+      } else {
+        return {
+          fila: numero,
+          valores,
+          datos: null,
+          omitida: true,
+          errores: [],
+          advertencias: [omitirPor, ...advertencias],
+        };
+      }
+    }
     return {
       fila: numero,
       valores,
-      datos,
+      datos: omitirPor ? null : datos,
       omitida: false,
       errores,
       advertencias,
@@ -620,8 +699,32 @@ export function validarFilas(
   });
 
   const validas = resultado.filter((f) => f.errores.length === 0);
+  // Solo se crean los tipos nuevos que alguna fila a guardar usa
+  const usados = new Map<number, number>();
+  for (const f of resultado) {
+    if (f.datos?.tipo_nuevo && !f.omitida && f.errores.length === 0) {
+      usados.set(
+        f.datos.id_tipo_equipo,
+        (usados.get(f.datos.id_tipo_equipo) ?? 0) + 1,
+      );
+    }
+  }
+  for (const item of valores.values()) {
+    if (item.resolucion?.accion === 'crear') {
+      const t = tiposNuevos.get(claveNombre(item.resolucion.nombre));
+      if (t) {
+        item.resolucion.requiereSerialNumber = t.requiereSerialNumber;
+        item.resolucion.categoria = item.resolucion.categoria || t.categoria;
+      }
+    }
+  }
+  const tiposNuevosUsados = [...tiposNuevos.values()]
+    .filter((t) => usados.has(t.id_temporal))
+    .map((t) => ({ ...t, filas: usados.get(t.id_temporal)! }));
   return {
     filas: resultado,
+    tipos_nuevos: tiposNuevosUsados,
+    valores_a_resolver: [...valores.values()],
     resumen: {
       total: resultado.length,
       validas: validas.length,
@@ -698,6 +801,346 @@ function diferencias(
     dif('estado', v('estado'), ex.estado);
   }
   return out;
+}
+
+// sc-158: datos del tipo a crear (nombre, categoría, marca, modelo)
+interface DatosTipoNuevo {
+  nombre: string;
+  categoria: string | null;
+  marca: string;
+  modelo: string;
+}
+
+interface ResultadoTipo {
+  tipo?: TipoContexto;
+  crear?: DatosTipoNuevo;
+  error?: string;
+  aviso?: string;
+}
+interface ResultadoBodega {
+  bodega?: BodegaContexto;
+  error?: string;
+  aviso?: string;
+  // La fila no se importa (bodega inexistente o el usuario decidió omitirla)
+  omitir?: string;
+}
+
+// Resolución de tipos: se calcula una vez por valor distinto de la planilla
+function crearResolutorTipos(
+  ctx: ContextoValidacion,
+  resoluciones: Resoluciones,
+  valores: Map<string, ValorAResolver>,
+) {
+  const cache = new Map<string, ResultadoTipo>();
+  return (valor: string, idEmpresa: number): ResultadoTipo => {
+    const clave = `${idEmpresa}|${claveNombre(valor)}`;
+    const previa = cache.get(clave);
+    const claveValor = `tipo_equipo|${claveNombre(valor)}`;
+    const entrada = valores.get(claveValor);
+    if (entrada) entrada.filas++;
+    if (previa) return previa;
+
+    const deEmpresa = ctx.tipos.filter((t) => t.id_empresa === idEmpresa);
+    const validarTipo = (t: TipoContexto) =>
+      !t.activo
+        ? `El tipo de equipo "${t.nombre}" está inactivo.`
+        : t.requiereSerialNumber === null ||
+            t.requiereSerialNumber === undefined
+          ? `El tipo de equipo "${t.nombre}" no tiene definido si requiere número de serie. Contacte al administrador.`
+          : undefined;
+
+    // Exacto (nombre o id): no hay nada que resolver
+    const porId = /^\d+$/.test(valor)
+      ? deEmpresa.find((t) => t.id_tipo_equipo === Number(valor))
+      : undefined;
+    const r = porId
+      ? { tipo: 'exacta' as const, item: porId }
+      : buscarCoincidencia(valor, deEmpresa, (t) => t.nombre);
+    if (r.tipo === 'exacta') {
+      const error = validarTipo(r.item);
+      const res: ResultadoTipo = error ? { error } : { tipo: r.item };
+      cache.set(clave, res);
+      return res;
+    }
+
+    const item: ValorAResolver = {
+      campo: 'tipo_equipo',
+      valor,
+      filas: 1,
+      origen: 'pendiente',
+      resolucion: null,
+      candidatos: candidatosOrdenados(
+        valor,
+        deEmpresa.filter((t) => t.activo),
+        (t) => t.nombre,
+        10,
+      ).map((c) => ({
+        id: c.item.id_tipo_equipo,
+        nombre: c.item.nombre,
+        puntaje: c.puntaje,
+      })),
+      error: null,
+    };
+    valores.set(claveValor, item);
+
+    let res: ResultadoTipo;
+    const elegida = resoluciones.tipos[claveNombre(valor)];
+    if (elegida?.accion === 'existente') {
+      const t = deEmpresa.find((x) => x.id_tipo_equipo === elegida.id);
+      const error = t
+        ? validarTipo(t)
+        : `El tipo elegido para "${valor}" no existe en el catálogo de la empresa.`;
+      item.origen = 'usuario';
+      item.resolucion = t
+        ? { accion: 'existente', id: t.id_tipo_equipo, nombre: t.nombre }
+        : null;
+      res = error
+        ? { error }
+        : { tipo: t, aviso: `Tipo "${valor}" → "${t!.nombre}" (elegido).` };
+    } else if (elegida?.accion === 'crear') {
+      item.origen = 'usuario';
+      res = datosTipoNuevo(valor, elegida, deEmpresa, item);
+    } else if (r.tipo === 'aproximada') {
+      const error = validarTipo(r.item);
+      item.origen = 'automatica';
+      item.resolucion = {
+        accion: 'existente',
+        id: r.item.id_tipo_equipo,
+        nombre: r.item.nombre,
+      };
+      res = error
+        ? { error }
+        : {
+            tipo: r.item,
+            aviso: `Tipo "${valor}" reconocido como "${r.item.nombre}" del catálogo.`,
+          };
+    } else if (r.tipo === 'ninguna') {
+      // Propuesta: crearlo en el catálogo con el nombre de la planilla
+      item.origen = 'automatica';
+      res = datosTipoNuevo(
+        valor,
+        { accion: 'crear', nombre: valor },
+        deEmpresa,
+        item,
+      );
+    } else {
+      item.error = `"${valor}" coincide con varios tipos del catálogo (${r.opciones.map((t) => `"${t.nombre}"`).join(', ')}). Elija cuál en "Resolver valores".`;
+      res = { error: item.error };
+    }
+    if (res.error && !item.error) item.error = res.error;
+    cache.set(clave, res);
+    return res;
+  };
+}
+
+function datosTipoNuevo(
+  valor: string,
+  r: Extract<ResolucionTipo, { accion: 'crear' }>,
+  deEmpresa: TipoContexto[],
+  item: ValorAResolver,
+): { crear?: DatosTipoNuevo; error?: string; aviso?: string } {
+  const nombre = (r.nombre ?? '').replace(/\s+/g, ' ').trim();
+  const categoria = r.categoria?.trim() || null;
+  const marca = r.marca?.trim() || 'Por definir';
+  const modelo = r.modelo?.trim() || 'Por definir';
+  item.resolucion = {
+    accion: 'crear',
+    nombre,
+    categoria: categoria ?? '',
+    marca,
+    modelo,
+    requiereSerialNumber: null,
+  };
+  let error: string | undefined;
+  if (nombre.length < 3 || nombre.length > 80) {
+    error = `No se puede crear el tipo "${nombre}": el nombre debe tener entre 3 y 80 caracteres.`;
+  } else if (categoria && !CATEGORIAS_TIPO.includes(categoria)) {
+    error = `Categoría "${categoria}" no válida para el tipo nuevo "${nombre}".`;
+  } else if (marca.length < 2 || marca.length > 50) {
+    error = `La marca del tipo nuevo "${nombre}" debe tener entre 2 y 50 caracteres.`;
+  } else if (modelo.length > 50) {
+    error = `El modelo del tipo nuevo "${nombre}" no puede superar 50 caracteres.`;
+  } else {
+    const igual = deEmpresa.find(
+      (t) => claveNombre(t.nombre) === claveNombre(nombre),
+    );
+    if (igual) {
+      error = `Ya existe el tipo "${igual.nombre}" en el catálogo: elíjalo en vez de crear uno nuevo.`;
+    }
+  }
+  if (error) {
+    item.error = error;
+    return { error };
+  }
+  return {
+    crear: { nombre, categoria, marca, modelo },
+    aviso: `Tipo "${valor}" no existe: se creará en el catálogo como "${nombre}".`,
+  };
+}
+
+function crearResolutorBodegas(
+  ctx: ContextoValidacion,
+  resoluciones: Resoluciones,
+  valores: Map<string, ValorAResolver>,
+) {
+  const cache = new Map<string, ResultadoBodega>();
+  return (valor: string, idEmpresa: number): ResultadoBodega => {
+    const clave = `${idEmpresa}|${claveNombre(valor)}`;
+    const claveValor = `bodega|${claveNombre(valor)}`;
+    const entrada = valores.get(claveValor);
+    if (entrada) entrada.filas++;
+    const previa = cache.get(clave);
+    if (previa) return previa;
+
+    const deEmpresa = ctx.bodegas.filter((b) => b.id_empresa === idEmpresa);
+    const validar = (b: BodegaContexto) =>
+      b.activa ? undefined : `La bodega "${b.nombre}" no está activa.`;
+    const porId = /^\d+$/.test(valor)
+      ? deEmpresa.find((b) => b.id_bodega === Number(valor))
+      : undefined;
+    const r = porId
+      ? { tipo: 'exacta' as const, item: porId }
+      : buscarCoincidencia(valor, deEmpresa, (b) => b.nombre);
+    if (r.tipo === 'exacta') {
+      const error = validar(r.item);
+      const res: ResultadoBodega = error ? { error } : { bodega: r.item };
+      cache.set(clave, res);
+      return res;
+    }
+    const item: ValorAResolver = {
+      campo: 'bodega',
+      valor,
+      filas: 1,
+      origen: 'pendiente',
+      resolucion: null,
+      candidatos: [],
+      error: null,
+    };
+    valores.set(claveValor, item);
+
+    // Sin ninguna bodega parecida: no se crea ni se asigna a otra (sc-158).
+    // Las filas no se importan; el resto de la planilla sí.
+    if (r.tipo === 'ninguna' && !r.sugerencia) {
+      item.origen = 'automatica';
+      item.resolucion = { accion: 'omitir' };
+      const res: ResultadoBodega = {
+        omitir: `La bodega "${valor}" no existe en su empresa: esta fila no se importa. Créela primero en Bodegas o corrija la planilla.`,
+      };
+      cache.set(clave, res);
+      return res;
+    }
+
+    // Parecida a una o más bodegas existentes: el usuario confirma cuál o
+    // deja esas filas sin importar
+    const parecidas =
+      r.tipo === 'ambigua'
+        ? r.opciones
+        : r.tipo === 'aproximada'
+          ? [r.item]
+          : [r.sugerencia!];
+    item.candidatos = candidatosOrdenados(
+      valor,
+      parecidas.filter((b) => b.activa),
+      (b) => b.nombre,
+      5,
+      true,
+    ).map((c) => ({
+      id: c.item.id_bodega,
+      nombre: c.item.nombre,
+      puntaje: c.puntaje,
+    }));
+
+    let res: ResultadoBodega;
+    const elegida = resoluciones.bodegas[claveNombre(valor)];
+    if (elegida?.accion === 'omitir') {
+      item.origen = 'usuario';
+      item.resolucion = { accion: 'omitir' };
+      res = {
+        omitir: `Bodega "${valor}" no encontrada: se decidió no importar esta fila.`,
+      };
+    } else if (elegida?.accion === 'existente') {
+      // Solo se puede elegir entre las bodegas parecidas
+      const b = parecidas.find((x) => x.id_bodega === elegida.id && x.activa);
+      item.origen = 'usuario';
+      item.resolucion = b
+        ? { accion: 'existente', id: b.id_bodega, nombre: b.nombre }
+        : null;
+      res = b
+        ? {
+            bodega: b,
+            aviso: `Bodega "${valor}" → "${b.nombre}" (confirmada).`,
+          }
+        : {
+            error: `La bodega elegida para "${valor}" no es una de las sugeridas.`,
+          };
+    } else {
+      // Pendiente: hasta que el usuario confirme, la fila no puede importarse
+      if (r.tipo === 'aproximada') {
+        item.resolucion = {
+          accion: 'existente',
+          id: r.item.id_bodega,
+          nombre: r.item.nombre,
+        };
+      }
+      res = {
+        error:
+          parecidas.length === 1
+            ? `No encontramos la bodega "${valor}". ¿Se refiere a "${parecidas[0].nombre}"? Confírmelo o deje la fila sin importar.`
+            : `"${valor}" se parece a varias bodegas (${parecidas.map((b) => `"${b.nombre}"`).join(', ')}). Elija cuál o deje la fila sin importar.`,
+      };
+    }
+    if (res.error) item.error = res.error;
+    cache.set(clave, res);
+    return res;
+  };
+}
+
+// Tipo nuevo: si las filas traen serie se registra como equipo con serie; si
+// no, como consumible por unidad. Todas sus filas deben coincidir.
+function registrarTipoNuevo(
+  datos: DatosTipoNuevo,
+  v: (campo: CampoImportacion) => string,
+  numero: number,
+  tiposNuevos: Map<string, TipoNuevo>,
+  errores: string[],
+): TipoContexto | undefined {
+  const conSerie = !!v('numero_serie');
+  if (!conSerie && !v('cantidad')) {
+    errores.push(
+      `El tipo nuevo "${datos.nombre}": la fila debe traer número de serie (equipo) o stock total (consumible) para saber cómo crearlo.`,
+    );
+    return undefined;
+  }
+  const clave = claveNombre(datos.nombre);
+  let nuevo = tiposNuevos.get(clave);
+  if (!nuevo) {
+    nuevo = {
+      id_temporal: -(tiposNuevos.size + 1),
+      nombre: datos.nombre,
+      categoria: datos.categoria ?? (conSerie ? 'Otro' : 'Consumible otro'),
+      marca: datos.marca,
+      modelo: datos.modelo,
+      requiereSerialNumber: conSerie,
+      unidadMedida: conSerie ? null : 'Unidad',
+      fila: numero,
+      filas: 0,
+    };
+    tiposNuevos.set(clave, nuevo);
+  } else if (nuevo.requiereSerialNumber !== conSerie) {
+    errores.push(
+      `El tipo nuevo "${nuevo.nombre}" se usa ${nuevo.requiereSerialNumber ? 'con' : 'sin'} número de serie en la fila ${nuevo.fila} y ${conSerie ? 'con' : 'sin'} serie en esta fila; debe ser igual en todas.`,
+    );
+    return undefined;
+  }
+  return {
+    id_tipo_equipo: nuevo.id_temporal,
+    id_empresa: null,
+    nombre: nuevo.nombre,
+    requiereSerialNumber: nuevo.requiereSerialNumber,
+    activo: true,
+    garantiaDias: 0,
+    unidadMedida: nuevo.unidadMedida,
+  };
 }
 
 // Stock con 2 decimales (numeric(10,2)): evita restos de punto flotante
