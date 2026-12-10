@@ -565,7 +565,7 @@
 						<Badge variant="danger">{validacion.resumen.con_error} con errores</Badge>
 					{/if}
 					{#if validacion.resumen.omitidas > 0}
-						<Badge variant="warning">{validacion.resumen.omitidas} ya existen (se omiten)</Badge>
+						<Badge variant="warning">{validacion.resumen.omitidas} se omiten (ya existen, sin cambios o sin bodega)</Badge>
 					{/if}
 					<Badge variant="info">{validacion.resumen.unidades} unidad(es) con serie</Badge>
 					{#if validacion.tipos_nuevos.length > 0}
@@ -755,7 +755,7 @@
 									<td class="px-4 py-3 text-foreground align-top">{f.datos?.bodega ?? f.valores.bodega ?? '-'}</td>
 									<td class="px-4 py-3 align-top">
 										{#if f.omitida}
-											<Badge variant="warning">Ya existe, se omite</Badge>
+											<Badge variant="warning">Se omite</Badge>
 										{:else if f.errores.length === 0}
 											<Badge variant="success">Nuevo</Badge>
 										{:else}
@@ -791,7 +791,7 @@
 	open={mostrarConfirmar}
 	title="Confirmar importación"
 	message={validacion
-		? `Se registrarán ${validacion.resumen.unidades} unidad(es) y ${validacion.resumen.consumibles} línea(s) de consumibles${validacion.tipos_nuevos.length > 0 ? `, y se crearán ${validacion.tipos_nuevos.length} tipo(s) de equipo nuevo(s) en el catálogo (${validacion.tipos_nuevos.map((t) => t.nombre).join(', ')})` : ''}${validacion.resumen.omitidas > 0 ? ` (${validacion.resumen.omitidas} fila(s) ya existen y se omiten)` : ''}. Se guarda todo o nada. ¿Continuar?`
+		? `Se registrarán ${validacion.resumen.unidades} unidad(es) y ${validacion.resumen.consumibles} línea(s) de consumibles${validacion.tipos_nuevos.length > 0 ? `, y se crearán ${validacion.tipos_nuevos.length} tipo(s) de equipo nuevo(s) en el catálogo (${validacion.tipos_nuevos.map((t) => t.nombre).join(', ')})` : ''}${validacion.resumen.omitidas > 0 ? ` (${validacion.resumen.omitidas} fila(s) no se importan: ya existen, sin cambios o sin bodega)` : ''}. Se guarda todo o nada. ¿Continuar?`
 		: ''}
 	confirmlabel="Importar"
 	cancellabel="Cancelar"
