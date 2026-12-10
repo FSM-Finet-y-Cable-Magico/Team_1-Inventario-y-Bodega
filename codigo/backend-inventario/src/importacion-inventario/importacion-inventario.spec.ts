@@ -1,10 +1,15 @@
 import ExcelJS from 'exceljs';
 import { mapeoAutomatico, normalizarEncabezado } from './campos';
 import { armarPlanilla, leerCsv, leerPlanilla, leerXlsx } from './parser';
-import { interpretarRespuesta, MapeoLlmService } from './mapeo-llm.service';
+import {
+  avisoPorEstado,
+  interpretarRespuesta,
+  MapeoLlmService,
+} from './mapeo-llm.service';
 import {
   ContextoValidacion,
   erroresDeMapeo,
+  ajustarSerie,
   interpretarFecha,
   OPCIONES_POR_DEFECTO,
   validarFilas,
@@ -115,12 +120,18 @@ describe('mapeo de columnas', () => {
   it('rechaza campos desconocidos y JSON inválido', () => {
     expect(() => interpretarMapeo('{"precio":"a"}')).toThrow(/desconocido/);
     expect(() => interpretarMapeo('{no json')).toThrow(/JSON/);
-    expect(() => interpretarOpciones({ formato_fecha: 'YYYY' })).toThrow();
     expect(interpretarOpciones(undefined)).toEqual(OPCIONES_POR_DEFECTO);
+    // sc-156: un formato_fecha de un cliente anterior se ignora
+    expect(
+      interpretarOpciones({
+        formato_fecha: 'YYYY',
+        serie_rellenar_ceros: true,
+      }),
+    ).toEqual({ ...OPCIONES_POR_DEFECTO, serie_rellenar_ceros: true });
   });
 });
 
-describe('sugerencia con OpenRouter', () => {
+describe('sugerencia con LLM (OpenRouter / OpenCode Zen)', () => {
   const columnas = ['Equipo', 'S/N', 'Depósito'];
 
   it('solo acepta columnas existentes y no repetidas; ignora campos desconocidos', () => {
@@ -130,7 +141,6 @@ describe('sugerencia con OpenRouter', () => {
     );
     expect(r).toEqual({
       mapeo: { tipo_equipo: 'Equipo', numero_serie: 'S/N' },
-      formato_fecha: 'DD/MM/AAAA',
     });
     expect(interpretarRespuesta('no sé', columnas)).toBeNull();
   });
@@ -180,6 +190,60 @@ describe('sugerencia con OpenRouter', () => {
     expect(enviado.columnas).toEqual(columnas);
     expect(enviado.filas_muestra).toHaveLength(3);
     expect(enviado.filas_muestra[0]['S/N']).toHaveLength(40);
+  });
+
+  it('sc-156: proveedor configurable con LLM_* y fallback a OPENROUTER_*', async () => {
+    const respuesta = {
+      ok: true,
+      json: () =>
+        Promise.resolve({ choices: [{ message: { content: '{}' } }] }),
+    };
+    const fetchFn = jest.fn().mockResolvedValue(respuesta);
+    const zen = new MapeoLlmService(
+      {
+        LLM_BASE_URL: 'https://opencode.ai/inference/openai/v1/',
+        LLM_API_KEY: 'clave-zen',
+        LLM_MODEL: 'deepseek-v4.1-flash',
+        OPENROUTER_API_KEY: 'clave-or',
+        OPENROUTER_MODEL: 'otro/modelo',
+      },
+      fetchFn,
+    );
+    await zen.sugerir(columnas, []);
+    const [url, init] = fetchFn.mock.calls[0] as [
+      string,
+      { body: string; headers: Record<string, string> },
+    ];
+    expect(url).toBe(
+      'https://opencode.ai/inference/openai/v1/chat/completions',
+    );
+    expect(init.headers.Authorization).toBe('Bearer clave-zen');
+    expect((JSON.parse(init.body) as { model: string }).model).toBe(
+      'deepseek-v4.1-flash',
+    );
+
+    // Solo OPENROUTER_*: URL y modelo por defecto
+    const or = new MapeoLlmService({ OPENROUTER_API_KEY: 'k' }, fetchFn);
+    expect(or.urlChat()).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(or.modelo()).toBe('nvidia/nemotron-3.5-super-vl:free');
+    // Una URL que ya trae /chat/completions no se duplica
+    expect(
+      new MapeoLlmService({
+        LLM_BASE_URL: 'https://x.test/v1/chat/completions',
+      }).urlChat(),
+    ).toBe('https://x.test/v1/chat/completions');
+  });
+
+  it('sc-156: mensajes claros para modelo inexistente (404) y saturado (429)', async () => {
+    const fetchFn = jest.fn().mockResolvedValue({ ok: false, status: 404 });
+    const r = await new MapeoLlmService(
+      { LLM_API_KEY: 'k', LLM_MODEL: 'no/existe' },
+      fetchFn,
+    ).sugerir(columnas, []);
+    expect(r.aviso).toMatch(/"no\/existe" no existe/);
+    expect(avisoPorEstado(429, 'm')).toMatch(/saturado/);
+    expect(avisoPorEstado(401, 'm')).toMatch(/clave/);
+    expect(avisoPorEstado(500, 'm')).toMatch(/HTTP 500/);
   });
 
   it('si el servicio falla devuelve aviso sin romper', async () => {
@@ -619,12 +683,24 @@ describe('validación de filas', () => {
     expect(r.filas[1].errores[0]).toMatch(/repetido en el archivo \(fila 2\)/);
   });
 
-  it('fechas: inválidas, futuras y formato explícito', () => {
-    expect(interpretarFecha('31/02/2026', null)).toBeNull();
-    expect(interpretarFecha('2026-02-28', null)).toBe('2026-02-28');
-    expect(interpretarFecha('03/04/2026', null)).toBe('2026-04-03');
-    expect(interpretarFecha('03/04/2026', 'MM/DD/AAAA')).toBe('2026-03-04');
-    expect(interpretarFecha('2026-02-28', 'DD/MM/AAAA')).toBeNull();
+  it('sc-156: fechas se reconocen solas (día antes que mes), sin corregir imposibles', () => {
+    expect(interpretarFecha('2026-02-28')).toBe('2026-02-28');
+    expect(interpretarFecha('2026/2/8')).toBe('2026-02-08');
+    expect(interpretarFecha('03/04/2026')).toBe('2026-04-03');
+    expect(interpretarFecha('20/10/2026')).toBe('2026-10-20');
+    expect(interpretarFecha('20-10-2026')).toBe('2026-10-20');
+    expect(interpretarFecha('20.10.2026')).toBe('2026-10-20');
+    expect(interpretarFecha('5/1/26')).toBe('2026-01-05');
+    expect(interpretarFecha('5/1/99')).toBe('1999-01-05');
+    expect(interpretarFecha('2026-10-20 00:00:00')).toBe('2026-10-20');
+    expect(interpretarFecha('2026-10-20T00:00:00.000Z')).toBe('2026-10-20');
+    // número de serie de fecha de Excel (46315 = 2026-10-20)
+    expect(interpretarFecha('46315')).toBe('2026-10-20');
+    expect(interpretarFecha('31/02/2026')).toBeNull();
+    // MM/DD no se acepta: 10/20/2026 sería el mes 20
+    expect(interpretarFecha('10/20/2026')).toBeNull();
+    expect(interpretarFecha('ayer')).toBeNull();
+    expect(interpretarFecha('123')).toBeNull();
     const r = validar([
       [
         'ONT Prueba',
@@ -639,6 +715,71 @@ describe('validación de filas', () => {
       ],
     ]);
     expect(r.filas[0].errores[0]).toMatch(/no puede ser futura/);
+  });
+
+  it('sc-156: fecha DD/MM y DD-MM se aceptan en la validación', () => {
+    const r = validar([
+      ['ONT Prueba', 'SN-0040', '', '1', '', '20/10/2026', '', '', ''],
+      ['ONT Prueba', 'SN-0041', '', '1', '', '20-10-2026', '', '', ''],
+    ]);
+    expect(r.filas.map((f) => f.errores)).toEqual([[], []]);
+    expect(r.filas[0].datos?.fecha_adquisicion).toBe('2026-10-20');
+    expect(r.filas[1].datos?.fecha_adquisicion).toBe('2026-10-20');
+  });
+
+  it('sc-156: ajustarSerie aplica mayúsculas y relleno solo si se marcan', () => {
+    const ninguna = OPCIONES_POR_DEFECTO;
+    const ambas = {
+      ...OPCIONES_POR_DEFECTO,
+      serie_mayusculas: true,
+      serie_rellenar_ceros: true,
+    };
+    expect(ajustarSerie(' x1 ', ninguna)).toBe('x1');
+    expect(ajustarSerie('x1', ambas)).toBe('00X1');
+    expect(ajustarSerie('ABC', ambas)).toBe('0ABC');
+    expect(ajustarSerie('ABCD', ambas)).toBe('ABCD');
+    expect(ajustarSerie('', ambas)).toBe('');
+  });
+
+  it('sc-156: relleno con ceros opcional, muestra original → resultante', () => {
+    const fila = [['ONT Prueba', 'X1', '', '1', '', '', '', '', '']];
+    const sin = validar(fila);
+    expect(sin.filas[0].errores[0]).toMatch(/"X1" inválido/);
+    expect(sin.filas[0].errores[0]).toMatch(/Rellenar series cortas/);
+    const con = validar(fila, ctx(), {
+      ...OPCIONES_POR_DEFECTO,
+      serie_rellenar_ceros: true,
+    });
+    expect(con.filas[0].errores).toEqual([]);
+    expect(con.filas[0].datos?.numero_serie).toBe('00X1');
+    expect(con.filas[0].advertencias).toContain(
+      'Serie ajustada: "X1" → "00X1".',
+    );
+  });
+
+  it('sc-156: el relleno que genera un duplicado es error (archivo) u omitida (sistema)', () => {
+    const opciones = { ...OPCIONES_POR_DEFECTO, serie_rellenar_ceros: true };
+    const enArchivo = validar(
+      [
+        ['ONT Prueba', 'X1', '', '1', '', '', '', '', ''],
+        ['ONT Prueba', '00X1', '', '1', '', '', '', '', ''],
+      ],
+      ctx(),
+      opciones,
+    );
+    expect(enArchivo.filas[0].errores).toEqual([]);
+    expect(enArchivo.filas[1].errores[0]).toMatch(
+      /"00X1" está repetido en el archivo \(fila 2\)/,
+    );
+    const base = ctx();
+    const existentes = new Map(base.unidadesExistentes);
+    existentes.set('0EXI', { ...base.unidadesExistentes.get('SN-EXISTE')! });
+    const enSistema = validar(
+      [['ONT Prueba', 'EXI', '', '1', '', '', '', '', '']],
+      ctx({ unidadesExistentes: existentes }),
+      opciones,
+    );
+    expect(enSistema.filas[0].omitida).toBe(true);
   });
 
   it('empresa: nadie importa en otra empresa (sc-121), sí en la propia', () => {

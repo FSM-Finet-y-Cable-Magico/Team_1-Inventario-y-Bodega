@@ -941,11 +941,28 @@ export type CampoImportacion =
 	| 'observaciones'
 	| 'estado';
 export type MapeoImportacion = Partial<Record<CampoImportacion, string | null>>;
-export type FormatoFechaImportacion = 'AAAA-MM-DD' | 'DD/MM/AAAA' | 'MM/DD/AAAA';
+// sc-156: las fechas se reconocen solas; el usuario solo elige estos ajustes
 export interface OpcionesImportacion {
-	formato_fecha: FormatoFechaImportacion | null;
 	serie_mayusculas: boolean;
+	serie_rellenar_ceros: boolean;
 	mac_unificar: boolean;
+}
+// sc-156: lo que entró al inventario al confirmar la importación
+export interface ItemImportado {
+	fila: number;
+	clase: 'unidad' | 'consumible';
+	id_unidad: number | null;
+	numero_serie: string | null;
+	tipo_equipo: string;
+	modelo: string | null;
+	bodega: string;
+	estado: string | null;
+	fecha_adquisicion: string | null;
+	mac_address: string | null;
+	cantidad: number;
+	unidad_medida: string | null;
+	stock_anterior: number | null;
+	stock_resultante: number | null;
 }
 export interface AnalisisImportacion {
 	archivo: string;

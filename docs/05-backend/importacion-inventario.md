@@ -37,14 +37,14 @@ Respuestas con el formato común `{ success, data, message }`.
 | Campo | Obligatorio | Regla |
 |-------|-------------|-------|
 | `tipo_equipo` | Sí | Nombre (sin distinguir mayúsculas/tildes) o id de un tipo **activo** del catálogo de la empresa, con `requiereSerialNumber` definido. |
-| `numero_serie` | Equipos con serie | `^[A-Z0-9-]{4,30}$` (CU-28); no puede repetirse **dentro del archivo** (error). Si ya existe en el sistema la fila se **omite** (ver §2.1). Vacía en consumibles. |
+| `numero_serie` | Equipos con serie | `^[A-Z0-9-]{4,30}$` (CU-28; opciones de mayúsculas y relleno con ceros en §2.2); no puede repetirse **dentro del archivo** (error). Si ya existe en el sistema la fila se **omite** (ver §2.1). Vacía en consumibles. |
 | `cantidad` (encabezado `stock_total`) | Consumibles | **Stock total** en la bodega: entero ≥ 0. Se suma solo la diferencia con el stock actual (§2.1). El mismo consumible + bodega no puede repetirse en el archivo (error). En equipos con serie: vacía o 1. |
 | `bodega` | Sí | Nombre o id de una bodega **activa** de la empresa. |
 | `empresa` | No | Finet / Cable Mágico / 1 / 2. Vacía = la del usuario. Otra empresa es error (sc-121: no hay SUPERUSUARIO). |
 | `mac_address` | No | `XX:XX:XX:XX:XX:XX` (`:` o `-`); única en el sistema (también si allá está con otro separador) y en el archivo. Solo equipos con serie. |
 | `modelo`, `proveedor` | No | Máx. 80 caracteres. Solo equipos con serie. |
 | `observaciones` | No | Máx. 300 caracteres (error si se pasa; no se recorta). Solo equipos con serie. |
-| `fecha_adquisicion` | No | `AAAA-MM-DD` o `DD/MM/AAAA` (o el formato elegido); fecha real y no futura. Garantía = fecha + `garantia_dias` del tipo (CU-38). |
+| `fecha_adquisicion` | No | Se reconoce sola (sc-156): `AAAA-MM-DD`, `AAAA/MM/DD`, `DD/MM/AAAA`, `DD-MM-AAAA`, `DD.MM.AAAA`, años de 2 dígitos (hasta el año actual = 20xx), fecha con hora y fecha nativa de Excel. Siempre día antes que mes (`MM/DD` no se acepta). Fecha real (31/02 es error) y no futura. Garantía = fecha + `garantia_dias` del tipo (CU-38). |
 | `estado` | No | Solo `En bodega`: todo ingreso parte en ese estado. |
 
 En consumibles, `modelo`/`proveedor`/`observaciones`/`fecha_adquisicion` no tienen dónde
@@ -72,32 +72,59 @@ Para que al volver a subir una planilla actualizada **solo se agreguen los equip
   todo (409) y hay que volver a validar.
 - Si no queda nada que guardar (todo omitido) no hay nada que confirmar (`NADA_QUE_IMPORTAR`).
 
-**Ninguna regla corrige datos.** Las únicas transformaciones son opcionales, las elige el
-usuario y se aplican igual a todas las filas: pasar series a mayúsculas, unificar la MAC a
-`XX:XX:XX:XX:XX:XX`, y el formato de fecha con que se leen las fechas.
+### 2.2 Ajustes que elige el usuario (sc-156)
 
-## 3. Emparejamiento de columnas y OpenRouter
+**Ninguna regla corrige datos por su cuenta.** Las únicas transformaciones son opcionales, el
+usuario las marca antes de validar y se aplican igual a todas las filas:
+
+- **Pasar números de serie a mayúsculas** (`serie_mayusculas`): `hwtc-1` → `HWTC-1`.
+- **Rellenar series cortas con ceros a la izquierda** (`serie_rellenar_ceros`): las series de
+  menos de 4 caracteres se completan hasta 4 (`X1` → `00X1`). La regla del registro manual no
+  cambia. Si el relleno genera una serie repetida en el archivo es error; si ya existe en el
+  sistema, la fila se omite (igual que cualquier serie).
+- **Unificar la MAC** a `XX:XX:XX:XX:XX:XX` (`mac_unificar`).
+
+Cuando una serie cambia, la vista previa muestra `Serie ajustada: "original" → "resultante"`.
+Si una serie es inválida y una opción la arreglaría, el error indica qué opción marcar. Las
+fechas no requieren opción: se reconocen solas (tabla anterior). Un `formato_fecha` enviado por
+un cliente anterior se ignora.
+
+### 2.3 Resultado de la confirmación (sc-156)
+
+`POST …/confirmar` devuelve, además del resumen, `data.importados`: una fila por registro que
+entró (`fila`, `clase`, `id_unidad`, `numero_serie`, `tipo_equipo`, `modelo`, `bodega`, `estado`,
+`fecha_adquisicion`, `mac_address`, `cantidad`, `unidad_medida`, `stock_anterior`,
+`stock_resultante`). La pantalla lo muestra como **Inventario importado**: totales arriba,
+búsqueda (serie, modelo, MAC), filtros por tipo y bodega, 25 filas por página dentro de un
+contenedor con scroll y encabezado fijo (no rompe la pantalla con 2.000 filas) y enlace a la
+ficha de cada unidad.
+
+## 3. Emparejamiento de columnas y modelo de lenguaje
 
 1. **Automático (determinista):** encabezados normalizados (sin tildes, minúsculas) contra una
    lista de alias por campo (`campos.ts`). Con la plantilla todo calza y no se consulta a nadie.
 2. **Sugerencia con IA (opcional):** si quedan columnas y campos sin emparejar y existe
-   `OPENROUTER_API_KEY`, se pide a un modelo de OpenRouter una sugerencia de columna → campo (y
-   formato de fecha). La respuesta se valida: solo columnas que existen, sin repetir y campos
+   una API key (`LLM_API_KEY` u `OPENROUTER_API_KEY`), se pide al modelo una sugerencia de
+   columna → campo. La respuesta se valida: solo columnas que existen, sin repetir y campos
    conocidos; lo demás se descarta.
 3. **Manual:** el usuario ve cada campo con su columna (marcada "Automática" o "Sugerida") y
    un ejemplo, y puede cambiar cualquiera antes de validar. Sin key, con error o timeout del
    servicio, la pantalla muestra un aviso y se empareja a mano.
 
-**Qué se envía a OpenRouter:** la lista de campos del sistema (nombre, descripción, ejemplo
+**Qué se envía al proveedor:** la lista de campos del sistema (nombre, descripción, ejemplo
 genérico), los **encabezados** de la planilla y como máximo **3 filas de muestra**, con cada
 celda recortada a **40 caracteres**. Nada más. El modelo nunca produce ni modifica valores de
 filas.
 
 | Variable | Uso |
 |----------|-----|
-| `OPENROUTER_API_KEY` | Key de OpenRouter. Vacía = sin sugerencia (manual). Solo en variables de entorno. |
-| `OPENROUTER_MODEL` | Modelo (por defecto `meta-llama/llama-3.3-70b-instruct:free`). Los modelos gratis de OpenRouter terminan en `:free` y pueden cambiar. |
-| `OPENROUTER_TIMEOUT_MS` | Espera máxima (por defecto 20000). |
+| `LLM_BASE_URL` | URL base de una API compatible con OpenAI `chat/completions` (por defecto `https://openrouter.ai/api/v1`). OpenCode Zen: `https://opencode.ai/inference/openai/v1`. Se le agrega `/chat/completions`. |
+| `LLM_API_KEY` | Key del proveedor (`Authorization: Bearer`). Vacía = se usa `OPENROUTER_API_KEY`; ambas vacías = sin sugerencia (manual). Solo en variables de entorno. |
+| `LLM_MODEL` | Modelo. Vacío = `OPENROUTER_MODEL` o `nvidia/nemotron-3.5-super-vl:free`. Los gratis de OpenRouter terminan en `:free` y pueden cambiar. |
+| `LLM_TIMEOUT_MS` | Espera máxima. Vacío = `OPENROUTER_TIMEOUT_MS` o 30000. |
+
+Errores del proveedor con mensaje propio: 404 (el modelo no existe → revisar `LLM_MODEL`),
+429 (saturado o límite de uso), 401/403 (key rechazada). En todos los casos se empareja a mano.
 
 ## 4. Qué se guarda al confirmar (transacción única)
 
@@ -119,6 +146,8 @@ y la confirmación → 409), se hace rollback y no queda nada guardado.
 `importacion-inventario.spec.ts` (datos ficticios): lectura de CSV (comillas, `;`, BOM,
 Latin-1) y XLSX (fechas, números), mapeo automático, validación del mapeo, respuesta del modelo
 (columnas inexistentes/repetidas), qué se envía al modelo, fallos del servicio, y todas las
-reglas por fila (serie/MAC duplicadas, formatos, tipo, bodega, estado, cantidad, fechas,
+reglas por fila (serie/MAC duplicadas, formatos, tipo, bodega, estado, cantidad, fechas en
+todos los formatos aceptados (sc-156), relleno con ceros y duplicados generados por el relleno,
+proveedor LLM configurable y avisos 404/429,
 empresa propia y ajena), reimportación (series existentes omitidas con diferencias) y stock
 total de consumibles (suma de diferencia, sin cambios, menor al actual, repetidos).

@@ -1,10 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { CAMPOS_IMPORTACION, DEFINICION_CAMPOS, Mapeo } from './campos';
 
-// sc-120 · Sugerencia de mapeo de columnas con un modelo de OpenRouter.
+// sc-120 · Sugerencia de mapeo de columnas con un modelo de lenguaje.
+// sc-156: el proveedor es configurable por env (cualquier API compatible con
+// OpenAI chat/completions: OpenRouter por defecto, OpenCode Zen, etc.):
+//   LLM_BASE_URL   (por defecto https://openrouter.ai/api/v1)
+//   LLM_API_KEY    → si falta, OPENROUTER_API_KEY
+//   LLM_MODEL      → si falta, OPENROUTER_MODEL → nvidia/nemotron-3.5-super-vl:free
+//   LLM_TIMEOUT_MS → si falta, OPENROUTER_TIMEOUT_MS → 30000
 //
 // El modelo SOLO sugiere qué columna de la planilla corresponde a cada campo del
-// sistema (y, opcionalmente, el formato de fecha). Nunca recibe la planilla
+// sistema (las fechas se reconocen solas al validar). Nunca recibe la planilla
 // completa ni produce valores: se le envían los encabezados y como máximo
 // FILAS_MUESTRA_LLM filas de muestra recortadas a LARGO_MAX_CELDA_LLM caracteres.
 // Su respuesta se valida (solo columnas existentes, sin repetir) y el usuario la
@@ -12,20 +18,12 @@ import { CAMPOS_IMPORTACION, DEFINICION_CAMPOS, Mapeo } from './campos';
 
 export const FILAS_MUESTRA_LLM = 3;
 export const LARGO_MAX_CELDA_LLM = 40;
-const URL_OPENROUTER = 'https://openrouter.ai/api/v1/chat/completions';
-const MODELO_POR_DEFECTO = 'meta-llama/llama-3.3-70b-instruct:free';
-const TIMEOUT_POR_DEFECTO_MS = 20000;
-
-export const FORMATOS_FECHA = [
-  'AAAA-MM-DD',
-  'DD/MM/AAAA',
-  'MM/DD/AAAA',
-] as const;
-export type FormatoFecha = (typeof FORMATOS_FECHA)[number];
+export const URL_BASE_POR_DEFECTO = 'https://openrouter.ai/api/v1';
+export const MODELO_POR_DEFECTO = 'nvidia/nemotron-3.5-super-vl:free';
+export const TIMEOUT_POR_DEFECTO_MS = 30000;
 
 export interface SugerenciaLlm {
   mapeo: Mapeo;
-  formato_fecha: FormatoFecha | null;
 }
 
 export interface ResultadoSugerencia {
@@ -49,12 +47,28 @@ export class MapeoLlmService {
     ) => fetch(input, init),
   ) {}
 
+  // LLM_* tiene prioridad; OPENROUTER_* se mantiene por compatibilidad
+  private variable(nombre: 'API_KEY' | 'MODEL' | 'TIMEOUT_MS'): string {
+    return (
+      this.env[`LLM_${nombre}`]?.trim() ||
+      this.env[`OPENROUTER_${nombre}`]?.trim() ||
+      ''
+    );
+  }
+
   disponible(): boolean {
-    return !!this.env.OPENROUTER_API_KEY?.trim();
+    return !!this.variable('API_KEY');
   }
 
   modelo(): string {
-    return this.env.OPENROUTER_MODEL?.trim() || MODELO_POR_DEFECTO;
+    return this.variable('MODEL') || MODELO_POR_DEFECTO;
+  }
+
+  urlChat(): string {
+    const base = (this.env.LLM_BASE_URL?.trim() || URL_BASE_POR_DEFECTO)
+      .replace(/\/+$/, '')
+      .replace(/\/chat\/completions$/, '');
+    return `${base}/chat/completions`;
   }
 
   // Lo que se envía al modelo (expuesto para pruebas y documentación)
@@ -76,7 +90,7 @@ export class MapeoLlmService {
     }));
     const sistema =
       'Eres un asistente que empareja columnas de una planilla de inventario con los campos de un sistema. ' +
-      'Responde SOLO un objeto JSON con la forma {"mapeo": {"<campo>": "<nombre exacto de columna>" | null}, "formato_fecha": "AAAA-MM-DD" | "DD/MM/AAAA" | "MM/DD/AAAA" | null}. ' +
+      'Responde SOLO un objeto JSON con la forma {"mapeo": {"<campo>": "<nombre exacto de columna>" | null}}. ' +
       'Usa únicamente nombres de columna de la lista dada, cada columna a lo más una vez, y null si ningún campo calza. ' +
       'No inventes columnas ni transformes datos.';
     const usuario = JSON.stringify({
@@ -98,23 +112,23 @@ export class MapeoLlmService {
       return {
         sugerencia: null,
         aviso:
-          'La sugerencia automática no está configurada (falta OPENROUTER_API_KEY). Empareje las columnas manualmente.',
+          'La sugerencia automática no está configurada (falta LLM_API_KEY u OPENROUTER_API_KEY). Empareje las columnas manualmente.',
         modelo: null,
       };
     }
     const modelo = this.modelo();
     const timeoutMs =
-      Number(this.env.OPENROUTER_TIMEOUT_MS) > 0
-        ? Number(this.env.OPENROUTER_TIMEOUT_MS)
+      Number(this.variable('TIMEOUT_MS')) > 0
+        ? Number(this.variable('TIMEOUT_MS'))
         : TIMEOUT_POR_DEFECTO_MS;
     const controlador = new AbortController();
     const temporizador = setTimeout(() => controlador.abort(), timeoutMs);
     try {
-      const respuesta = await this.fetchFn(URL_OPENROUTER, {
+      const respuesta = await this.fetchFn(this.urlChat(), {
         method: 'POST',
         signal: controlador.signal,
         headers: {
-          Authorization: `Bearer ${this.env.OPENROUTER_API_KEY!.trim()}`,
+          Authorization: `Bearer ${this.variable('API_KEY')}`,
           'Content-Type': 'application/json',
           'X-Title': 'Inventario y Bodega - importacion',
         },
@@ -125,10 +139,12 @@ export class MapeoLlmService {
         }),
       });
       if (!respuesta.ok) {
-        this.logger.warn(`OpenRouter respondió ${respuesta.status}`);
+        this.logger.warn(
+          `El proveedor LLM respondió ${respuesta.status} (modelo ${modelo})`,
+        );
         return {
           sugerencia: null,
-          aviso: `El servicio de sugerencia no respondió correctamente (HTTP ${respuesta.status}). Empareje las columnas manualmente.`,
+          aviso: avisoPorEstado(respuesta.status, modelo),
           modelo,
         };
       }
@@ -164,6 +180,21 @@ export class MapeoLlmService {
   }
 }
 
+// sc-156: mensaje claro según el error HTTP del proveedor
+export function avisoPorEstado(estado: number, modelo: string): string {
+  const fin = ' Empareje las columnas manualmente.';
+  if (estado === 404) {
+    return `El modelo "${modelo}" no existe en el proveedor configurado (HTTP 404). Revise LLM_MODEL.${fin}`;
+  }
+  if (estado === 429) {
+    return `El modelo "${modelo}" está saturado o se alcanzó el límite de uso (HTTP 429). Intente en unos minutos o cambie LLM_MODEL.${fin}`;
+  }
+  if (estado === 401 || estado === 403) {
+    return `El proveedor rechazó la clave de la API (HTTP ${estado}). Revise LLM_API_KEY.${fin}`;
+  }
+  return `El servicio de sugerencia no respondió correctamente (HTTP ${estado}).${fin}`;
+}
+
 // Valida la respuesta del modelo: JSON (admite bloque ```json), campos conocidos,
 // columnas existentes y sin repetir. Lo que no cumple se descarta.
 export function interpretarRespuesta(
@@ -196,11 +227,5 @@ export function interpretarRespuesta(
       usadas.add(columna);
     }
   }
-  const formato = (datos as { formato_fecha?: unknown }).formato_fecha;
-  return {
-    mapeo,
-    formato_fecha: FORMATOS_FECHA.includes(formato as FormatoFecha)
-      ? (formato as FormatoFecha)
-      : null,
-  };
+  return { mapeo };
 }

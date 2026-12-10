@@ -46,6 +46,10 @@ services:
       G3_INTEGRACION_URL: ${G3_INTEGRACION_URL:-}
       G3_INTEGRACION_API_KEY: ${G3_INTEGRACION_API_KEY:-}
       # sc-120: sugerencia de columnas en la importación masiva (OpenRouter). Vacía = emparejar a mano.
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       OPENROUTER_TIMEOUT_MS: ${OPENROUTER_TIMEOUT_MS:-}

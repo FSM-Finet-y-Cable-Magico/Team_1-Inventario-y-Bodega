@@ -5,7 +5,6 @@ import {
   Mapeo,
   normalizarTexto,
 } from './campos';
-import type { FormatoFecha } from './mapeo-llm.service';
 
 // sc-120 · Validación determinista de las filas importadas.
 // Reutiliza las reglas del registro manual (CU-28/CU-31/CU-32/CU-38):
@@ -16,25 +15,30 @@ import type { FormatoFecha } from './mapeo-llm.service';
 //  - bodega activa de la empresa; empresa propia (sc-121: no se importa en otra)
 //  - consumibles: cantidad entera > 0 y sin serie/MAC
 //  - fecha de adquisición válida y no futura; garantía = fecha + días del tipo
+//    (sc-156: se reconocen solas en cualquier formato común, día antes que mes)
 //  - estado: solo 'En bodega' (estado inicial de todo ingreso)
-// Nunca corrige un valor: si no cumple, la fila queda con error.
+// No corrige valores salvo con las opciones que marca el usuario (mayúsculas,
+// relleno con ceros, MAC); si no cumple, la fila queda con error.
 
 export const SERIE_REGEX = /^[A-Z0-9-]{4,30}$/;
 export const MAC_REGEX = /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/;
 export const ESTADO_INICIAL = 'En bodega';
 
 export interface OpcionesNormalizacion {
-  // null = automático (AAAA-MM-DD o DD/MM/AAAA)
-  formato_fecha: FormatoFecha | null;
   // Pasa la serie a mayúsculas antes de validar ("hwtc-1" → "HWTC-1")
   serie_mayusculas: boolean;
+  // sc-156: completa con ceros a la izquierda las series de menos de 4
+  // caracteres ("X1" → "00X1")
+  serie_rellenar_ceros: boolean;
   // Unifica la MAC a "XX:XX:XX:XX:XX:XX" (acepta "-" o 12 dígitos seguidos)
   mac_unificar: boolean;
 }
 
+export const LARGO_MIN_SERIE = 4;
+
 export const OPCIONES_POR_DEFECTO: OpcionesNormalizacion = {
-  formato_fecha: null,
   serie_mayusculas: false,
+  serie_rellenar_ceros: false,
   mac_unificar: false,
 };
 
@@ -176,21 +180,72 @@ function unificarMac(mac: string): string {
   return limpio.replace(/-/g, ':');
 }
 
-// Fecha → 'AAAA-MM-DD' o null si es inválida (no corrige fechas imposibles)
-export function interpretarFecha(
-  valor: string,
-  formato: FormatoFecha | null,
-): string | null {
+// sc-156: aplica las opciones del usuario a la serie (mayúsculas y relleno con
+// ceros a la izquierda). Lo usan la validación y la búsqueda de series existentes.
+export function ajustarSerie(
+  crudo: string,
+  opciones: Pick<
+    OpcionesNormalizacion,
+    'serie_mayusculas' | 'serie_rellenar_ceros'
+  >,
+): string {
+  let serie = crudo.trim();
+  if (opciones.serie_mayusculas) serie = serie.toUpperCase();
+  if (
+    opciones.serie_rellenar_ceros &&
+    serie.length > 0 &&
+    serie.length < LARGO_MIN_SERIE
+  ) {
+    serie = serie.padStart(LARGO_MIN_SERIE, '0');
+  }
+  return serie;
+}
+
+// sc-156: si una opción arreglaría la serie, se indica cuál marcar
+function sugerenciaSerie(
+  serie: string,
+  opciones: OpcionesNormalizacion,
+): string {
+  const pistas: string[] = [];
+  if (!opciones.serie_mayusculas && serie !== serie.toUpperCase()) {
+    pistas.push('"Pasar números de serie a mayúsculas"');
+  }
+  if (!opciones.serie_rellenar_ceros && serie.length < LARGO_MIN_SERIE) {
+    pistas.push('"Rellenar series cortas con ceros a la izquierda"');
+  }
+  return pistas.length > 0 ? ` Puede marcar ${pistas.join(' y ')}.` : '';
+}
+
+// Días entre el 30-12-1899 (día 0 de Excel) y el 01-01-1970
+const DIAS_EXCEL_A_EPOCH = 25569;
+
+// sc-156: fecha → 'AAAA-MM-DD' o null. Reconoce sola los formatos comunes sin
+// ambigüedad para Chile (día antes que mes): AAAA-MM-DD, AAAA/MM/DD,
+// DD/MM/AAAA, DD-MM-AAAA, DD.MM.AAAA, años de 2 dígitos, la fecha con hora
+// ("2026-10-20 00:00:00" / ISO) y el número de serie de fecha de Excel.
+// Nunca corrige una fecha imposible (31/02 → null).
+export function interpretarFecha(valor: string): string | null {
   const v = valor.trim();
   let anio: number, mes: number, dia: number;
-  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);
-  const barra = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(v);
-  if (iso && (formato === null || formato === 'AAAA-MM-DD')) {
+  const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?$/.exec(v);
+  const dma = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?:[ T].*)?$/.exec(v);
+  const serialExcel = /^(\d{5})(?:\.\d+)?$/.exec(v);
+  if (iso) {
     [anio, mes, dia] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
-  } else if (barra && (formato === null || formato === 'DD/MM/AAAA')) {
-    [dia, mes, anio] = [Number(barra[1]), Number(barra[2]), Number(barra[3])];
-  } else if (barra && formato === 'MM/DD/AAAA') {
-    [mes, dia, anio] = [Number(barra[1]), Number(barra[2]), Number(barra[3])];
+  } else if (dma) {
+    [dia, mes, anio] = [Number(dma[1]), Number(dma[2]), Number(dma[3])];
+    if (dma[3].length === 2) {
+      // 2 dígitos: hasta el año actual es 20xx, sobre eso 19xx
+      const actual = new Date().getFullYear() % 100;
+      anio += anio <= actual ? 2000 : 1900;
+    }
+  } else if (serialExcel) {
+    const n = Number(serialExcel[1]);
+    // 1955-01-01 .. 2119-01-01, para no confundir otros números con fechas
+    if (n < 20090 || n > 80000) return null;
+    return new Date((n - DIAS_EXCEL_A_EPOCH) * 86400000)
+      .toISOString()
+      .slice(0, 10);
   } else {
     return null;
   }
@@ -243,9 +298,7 @@ export function validarFilas(
     const advertencias: string[] = [];
 
     // Serie de la fila: repetida en el archivo (error) o ya registrada (se omite)
-    const serieFila = opciones.serie_mayusculas
-      ? v('numero_serie').toUpperCase()
-      : v('numero_serie');
+    const serieFila = ajustarSerie(v('numero_serie'), opciones);
     let filaRepetida: number | undefined;
     let existente: UnidadExistente | undefined;
     if (serieFila) {
@@ -351,15 +404,21 @@ export function validarFilas(
     let cantidad = 1;
 
     if (esUnidad) {
-      serie = v('numero_serie');
-      if (opciones.serie_mayusculas) serie = serie.toUpperCase();
+      serie = serieFila;
+      // sc-156: la vista previa muestra la serie original → la que se guardará
+      if (serie && serie !== v('numero_serie')) {
+        advertencias.push(
+          `Serie ajustada: "${v('numero_serie')}" → "${serie}".`,
+        );
+      }
       if (!serie) {
         errores.push(
           'El número de serie es obligatorio para este tipo de equipo.',
         );
       } else if (!SERIE_REGEX.test(serie)) {
         errores.push(
-          `Número de serie "${serie}" inválido: 4 a 30 caracteres en mayúsculas, dígitos y guiones, sin espacios.`,
+          `Número de serie "${serie}" inválido: 4 a 30 caracteres en mayúsculas, dígitos y guiones, sin espacios.` +
+            sugerenciaSerie(serie, opciones),
         );
       } else if (filaRepetida !== undefined) {
         errores.push(
@@ -396,13 +455,10 @@ export function validarFilas(
       }
 
       if (v('fecha_adquisicion')) {
-        fecha = interpretarFecha(
-          v('fecha_adquisicion'),
-          opciones.formato_fecha,
-        );
+        fecha = interpretarFecha(v('fecha_adquisicion'));
         if (!fecha) {
           errores.push(
-            `Fecha de adquisición "${v('fecha_adquisicion')}" inválida (use ${opciones.formato_fecha ?? 'AAAA-MM-DD o DD/MM/AAAA'}).`,
+            `Fecha de adquisición "${v('fecha_adquisicion')}" inválida o inexistente (p. ej. 2026-10-20 o 20/10/2026; día antes que mes).`,
           );
         } else if (fecha > hoyIso) {
           errores.push('La fecha de adquisición no puede ser futura.');
