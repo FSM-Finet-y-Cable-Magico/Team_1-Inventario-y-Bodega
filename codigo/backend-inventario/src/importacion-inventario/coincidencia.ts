@@ -123,16 +123,24 @@ export function buscarCoincidencia<T>(
     if (r3) return r3;
   }
 
-  // 4. error de tipeo menor sobre el texto compacto
-  const conDistancia = mismosNumeros
-    .map((c) => ({ c, d: distanciaEdicion(comp, compacto(nombre(c))) }))
-    .sort((a, b) => a.d - b.d);
-  const limite = Math.max(1, Math.floor(comp.length * 0.2));
-  const cercanos = conDistancia.filter(
-    (x) => x.d <= limite && x.d === conDistancia[0].d,
-  );
-  const r4 = unico(cercanos.map((x) => x.c));
-  if (r4) return r4;
+  // 4. error de tipeo menor sobre el texto compacto, con y sin palabras
+  // genéricas ("Bdg Finet Centrl" ≈ "Bodega Finet Central")
+  const variantes: [string, (c: T) => string][] = [
+    [comp, (c) => compacto(nombre(c))],
+    [sigTexto, (c) => significativas(nombre(c)).join('')],
+  ];
+  for (const [texto, de] of variantes) {
+    if (!texto) continue;
+    const conDistancia = mismosNumeros
+      .map((c) => ({ c, d: distanciaEdicion(texto, de(c)) }))
+      .sort((a, b) => a.d - b.d);
+    const limite = Math.max(1, Math.floor(texto.length * 0.2));
+    const cercanos = conDistancia.filter(
+      (x) => x.d <= limite && x.d === conDistancia[0].d,
+    );
+    const r4 = unico(cercanos.map((x) => x.c));
+    if (r4) return r4;
+  }
 
   // Sin coincidencia: se sugiere el más parecido si no está demasiado lejos
   const todos = candidatos
@@ -169,6 +177,15 @@ export function puntaje(texto: string, candidato: string): number {
   } else {
     const d = distanciaEdicion(a, b);
     p = Math.round(100 * (1 - d / Math.max(a.length, b.length)));
+    const sa = sigA.join('');
+    const sb = sigB.join('');
+    if (sa && sb) {
+      const ds = distanciaEdicion(sa, sb);
+      p = Math.max(
+        p,
+        Math.round(85 * (1 - ds / Math.max(sa.length, sb.length))),
+      );
+    }
     // palabras en común suben el puntaje
     const comunes = sigA.filter((x) => sigB.includes(x)).length;
     if (comunes > 0) {

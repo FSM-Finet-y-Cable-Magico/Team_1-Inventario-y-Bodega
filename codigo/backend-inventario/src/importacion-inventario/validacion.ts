@@ -365,8 +365,18 @@ export function validarFilas(
   const hoyIso = fechaLocalIso(ctx.hoy);
   const tiposNuevos = new Map<string, TipoNuevo>();
   const valores = new Map<string, ValorAResolver>();
-  const resolverTipo = crearResolutorTipos(ctx, resoluciones, valores);
-  const resolverBodega = crearResolutorBodegas(ctx, resoluciones, valores);
+  // Las elecciones del usuario se buscan sin distinguir mayúsculas, tildes ni
+  // signos: "Router X" y "router-x" son el mismo valor
+  const porClave = <T>(r: Record<string, T>) =>
+    Object.fromEntries(
+      Object.entries(r).map(([k, x]) => [claveNombre(k), x]),
+    ) as Record<string, T>;
+  const normalizadas: Resoluciones = {
+    tipos: porClave(resoluciones.tipos),
+    bodegas: porClave(resoluciones.bodegas),
+  };
+  const resolverTipo = crearResolutorTipos(ctx, normalizadas, valores);
+  const resolverBodega = crearResolutorBodegas(ctx, normalizadas, valores);
   const seriesArchivo = new Map<string, number>();
   const consumiblesArchivo = new Map<string, number>();
   const macsArchivo = new Map<string, number>();
@@ -801,9 +811,10 @@ function crearResolutorTipos(
 ) {
   const cache = new Map<string, ResultadoTipo>();
   return (valor: string, idEmpresa: number): ResultadoTipo => {
-    const clave = `${idEmpresa}|${valor}`;
+    const clave = `${idEmpresa}|${claveNombre(valor)}`;
     const previa = cache.get(clave);
-    const entrada = valores.get(`tipo_equipo|${valor}`);
+    const claveValor = `tipo_equipo|${claveNombre(valor)}`;
+    const entrada = valores.get(claveValor);
     if (entrada) entrada.filas++;
     if (previa) return previa;
 
@@ -848,10 +859,10 @@ function crearResolutorTipos(
       })),
       error: null,
     };
-    valores.set(`tipo_equipo|${valor}`, item);
+    valores.set(claveValor, item);
 
     let res: ResultadoTipo;
-    const elegida = resoluciones.tipos[valor];
+    const elegida = resoluciones.tipos[claveNombre(valor)];
     if (elegida?.accion === 'existente') {
       const t = deEmpresa.find((x) => x.id_tipo_equipo === elegida.id);
       const error = t
@@ -952,8 +963,9 @@ function crearResolutorBodegas(
 ) {
   const cache = new Map<string, ResultadoBodega>();
   return (valor: string, idEmpresa: number): ResultadoBodega => {
-    const clave = `${idEmpresa}|${valor}`;
-    const entrada = valores.get(`bodega|${valor}`);
+    const clave = `${idEmpresa}|${claveNombre(valor)}`;
+    const claveValor = `bodega|${claveNombre(valor)}`;
+    const entrada = valores.get(claveValor);
     if (entrada) entrada.filas++;
     const previa = cache.get(clave);
     if (previa) return previa;
@@ -994,10 +1006,10 @@ function crearResolutorBodegas(
       })),
       error: null,
     };
-    valores.set(`bodega|${valor}`, item);
+    valores.set(claveValor, item);
 
     let res: ResultadoBodega;
-    const elegida = resoluciones.bodegas[valor];
+    const elegida = resoluciones.bodegas[claveNombre(valor)];
     if (elegida?.accion === 'crear') {
       item.origen = 'usuario';
       res = {

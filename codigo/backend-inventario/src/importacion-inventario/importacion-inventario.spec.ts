@@ -864,6 +864,32 @@ describe('validación de filas', () => {
       expect(ajena.filas[0].errores[0]).toMatch(/no existe en la empresa/);
     });
 
+    it('abreviaturas con error de tipeo y el mismo valor escrito distinto se agrupan', () => {
+      const r = validar([
+        fila('ONT Prueba', 'Bdg Nrte', 'SN-1060'),
+        fila('Equipo Nuevo Z', 'Bodega Norte', 'SN-1061'),
+        fila('equipo-nuevo-z', 'Bodega Norte', 'SN-1062'),
+      ]);
+      expect(r.filas.map((f) => f.errores)).toEqual([[], [], []]);
+      expect(r.filas[0].datos?.id_bodega).toBe(1);
+      const nuevos = r.valores_a_resolver.filter(
+        (x) => x.campo === 'tipo_equipo',
+      );
+      expect(nuevos).toHaveLength(1);
+      expect(nuevos[0].filas).toBe(2);
+      // la elección del usuario aplica aunque venga con otras mayúsculas
+      const elegido = validar(
+        [fila('equipo-nuevo-z', 'Bodega Norte', 'SN-1063')],
+        ctx(),
+        OPCIONES_POR_DEFECTO,
+        {
+          tipos: { 'Equipo Nuevo Z': { accion: 'existente', id: 10 } },
+          bodegas: {},
+        },
+      );
+      expect(elegido.filas[0].datos?.id_tipo_equipo).toBe(10);
+    });
+
     it('números distintos nunca se confunden', () => {
       const r = validar([fila('ONT Prueba', 'Bodega Norte 2', 'SN-1020')]);
       expect(r.filas[0].errores[0]).toMatch(/no existe en la empresa/);
