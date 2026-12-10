@@ -13,7 +13,9 @@
 		ItemImportado,
 		MapeoImportacion,
 		OpcionesImportacion,
-		ValidacionImportacion
+		ResolucionesImportacion,
+		ValidacionImportacion,
+		ValorAResolverImportacion
 	} from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
@@ -31,6 +33,20 @@
 	let mapeo = $state<MapeoImportacion>({});
 	let opciones = $state<OpcionesImportacion>({ serie_mayusculas: false, serie_rellenar_ceros: false, mac_unificar: false });
 	let validacion = $state<ValidacionImportacion | null>(null);
+	// sc-158: lo que el usuario eligió para tipos/bodegas que no calzan exacto
+	let resoluciones = $state<ResolucionesImportacion>({ tipos: {}, bodegas: {} });
+	let resolucionesSinAplicar = $state(false);
+	const CATEGORIAS_TIPO = [
+		'ONT/ONU',
+		'Decodificador',
+		'Splitter',
+		'Herramienta',
+		'Consumible fibra óptica',
+		'Consumible conector',
+		'Consumible otro',
+		'Otro'
+	];
+	const pendientes = $derived(validacion?.valores_a_resolver.filter((x) => x.error).length ?? 0);
 	let soloErrores = $state(false);
 	let cargando = $state(false);
 	let error = $state('');
@@ -83,6 +99,8 @@
 		archivo = input.files?.[0] ?? null;
 		analisis = null;
 		validacion = null;
+		resoluciones = { tipos: {}, bodegas: {} };
+		resolucionesSinAplicar = false;
 		error = '';
 		exito = '';
 		importados = [];
@@ -124,6 +142,67 @@
 		validacion = null;
 	}
 
+	// sc-158: valor del select de un valor a resolver ("e:<id>", "crear" o "")
+	function eleccionDe(v: ValorAResolverImportacion): string {
+		if (!v.resolucion) return '';
+		return v.resolucion.accion === 'crear' ? 'crear' : `e:${v.resolucion.id}`;
+	}
+
+	function elegir(v: ValorAResolverImportacion, eleccion: string) {
+		const grupo = v.campo === 'tipo_equipo' ? 'tipos' : 'bodegas';
+		const copia = { ...resoluciones[grupo] } as Record<string, unknown>;
+		if (eleccion.startsWith('e:')) {
+			copia[v.valor] = { accion: 'existente', id: Number(eleccion.slice(2)) };
+		} else if (eleccion === 'crear') {
+			copia[v.valor] = {
+				accion: 'crear',
+				nombre: v.resolucion?.accion === 'crear' ? v.resolucion.nombre : v.valor,
+				categoria: v.resolucion?.accion === 'crear' ? v.resolucion.categoria : undefined,
+				marca: v.resolucion?.accion === 'crear' ? v.resolucion.marca : undefined,
+				modelo: v.resolucion?.accion === 'crear' ? v.resolucion.modelo : undefined
+			};
+		} else {
+			delete copia[v.valor];
+		}
+		resoluciones = { ...resoluciones, [grupo]: copia } as ResolucionesImportacion;
+		// refleja la elección en pantalla hasta volver a validar
+		const candidato = v.candidatos.find((c) => `e:${c.id}` === eleccion);
+		v.resolucion = candidato
+			? { accion: 'existente', id: candidato.id, nombre: candidato.nombre }
+			: eleccion === 'crear'
+				? {
+						accion: 'crear',
+						nombre: v.valor,
+						categoria: '',
+						marca: 'Por definir',
+						modelo: 'Por definir',
+						requiereSerialNumber: null,
+						...(v.resolucion?.accion === 'crear' ? v.resolucion : {})
+					}
+				: null;
+		v.origen = 'usuario';
+		resolucionesSinAplicar = true;
+	}
+
+	function editarTipoNuevo(v: ValorAResolverImportacion, campo: 'nombre' | 'categoria' | 'marca' | 'modelo', valor: string) {
+		if (v.resolucion?.accion !== 'crear') return;
+		v.resolucion = { ...v.resolucion, [campo]: valor };
+		resoluciones = {
+			...resoluciones,
+			tipos: {
+				...resoluciones.tipos,
+				[v.valor]: {
+					accion: 'crear',
+					nombre: v.resolucion.nombre,
+					categoria: v.resolucion.categoria || undefined,
+					marca: v.resolucion.marca,
+					modelo: v.resolucion.modelo
+				}
+			}
+		};
+		resolucionesSinAplicar = true;
+	}
+
 	function columnaUsadaPorOtro(campo: CampoImportacion, columna: string) {
 		return Object.entries(mapeo).some(([c, col]) => c !== campo && col === columna);
 	}
@@ -144,8 +223,9 @@
 		cargando = true;
 		error = '';
 		try {
-			const r = await validarImportacion(archivo, mapeo, opciones);
+			const r = await validarImportacion(archivo, mapeo, opciones, resoluciones);
 			validacion = r.data;
+			resolucionesSinAplicar = false;
 			soloErrores = r.data.resumen.con_error > 0;
 		} catch (err) {
 			validacion = null;
@@ -161,7 +241,7 @@
 		cargando = true;
 		error = '';
 		try {
-			const r = await confirmarImportacion(archivo, mapeo, opciones);
+			const r = await confirmarImportacion(archivo, mapeo, opciones, resoluciones);
 			exito = r.message;
 			importados = r.data.importados ?? [];
 			buscarImportado = '';
@@ -171,6 +251,7 @@
 			analisis = null;
 			validacion = null;
 			archivo = null;
+			resoluciones = { tipos: {}, bodegas: {} };
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'No se pudo completar la importación';
 		} finally {
@@ -280,7 +361,10 @@
 											+{item.cantidad} {item.unidad_medida ?? ''}
 										{/if}
 									</td>
-									<td class="px-4 py-3 text-foreground whitespace-nowrap">{item.tipo_equipo}</td>
+									<td class="px-4 py-3 text-foreground whitespace-nowrap">
+										{item.tipo_equipo}
+										{#if item.tipo_nuevo}<Badge variant="warning">Nuevo en catálogo</Badge>{/if}
+									</td>
 									<td class="px-4 py-3 text-foreground whitespace-nowrap">{item.modelo ?? '-'}</td>
 									<td class="px-4 py-3 text-foreground whitespace-nowrap">{item.bodega}</td>
 									<td class="px-4 py-3 whitespace-nowrap">
@@ -452,6 +536,9 @@
 						<Badge variant="warning">{validacion.resumen.omitidas} ya existen (se omiten)</Badge>
 					{/if}
 					<Badge variant="info">{validacion.resumen.unidades} unidad(es) con serie</Badge>
+					{#if validacion.tipos_nuevos.length > 0}
+						<Badge variant="warning">{validacion.tipos_nuevos.length} tipo(s) nuevo(s) en el catálogo</Badge>
+					{/if}
 					<Badge variant="info">
 						{validacion.resumen.consumibles} consumible(s) a sumar (+{validacion.resumen.cantidad_consumibles})
 					</Badge>
@@ -463,7 +550,127 @@
 				{/if}
 				{#if validacion.resumen.con_error > 0}
 					<div class="bg-red-50 border border-red-200 text-destructive rounded-md p-3 text-sm mb-3">
-						Corrija las filas con errores en su planilla y vuelva a leerla. No se importa nada mientras haya errores.
+						Corrija las filas con errores (en "Resolver valores" o en su planilla) y vuelva a validar. No se importa nada mientras haya errores.
+					</div>
+				{/if}
+
+				<!-- sc-158: valores de tipo/bodega que no calzan exacto -->
+				{#if validacion.valores_a_resolver.length > 0}
+					<div class="border border-border rounded-md p-3 mb-3">
+						<div class="flex items-center justify-between mb-1">
+							<h3 class="text-sm font-semibold text-foreground">Resolver valores</h3>
+							{#if pendientes > 0}
+								<Badge variant="danger">{pendientes} por resolver</Badge>
+							{/if}
+						</div>
+						<p class="text-xs text-muted mb-3">
+							Estos tipos de equipo y bodegas no calzan exacto con el sistema. Revise a qué corresponde cada uno (se
+							aplica a todas sus filas) y vuelva a validar.
+						</p>
+						<div class="overflow-auto max-h-[50vh]">
+							<table class="w-full text-sm">
+								<thead class="sticky top-0 z-10 bg-surface">
+									<tr class="border-b border-border">
+										<th class="text-left px-3 py-2 font-medium text-muted text-xs uppercase tracking-wider">Dato</th>
+										<th class="text-left px-3 py-2 font-medium text-muted text-xs uppercase tracking-wider">En la planilla</th>
+										<th class="text-left px-3 py-2 font-medium text-muted text-xs uppercase tracking-wider">Corresponde a</th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each validacion.valores_a_resolver as v (v.campo + '|' + v.valor)}
+										<tr class="border-b border-border align-top">
+											<td class="px-3 py-2 text-muted whitespace-nowrap">
+												{v.campo === 'tipo_equipo' ? 'Tipo de equipo' : 'Bodega'}
+											</td>
+											<td class="px-3 py-2">
+												<div class="font-mono text-foreground">"{v.valor}"</div>
+												<div class="text-xs text-muted">{v.filas} fila(s)</div>
+											</td>
+											<td class="px-3 py-2">
+												<div class="flex flex-wrap items-center gap-2">
+													<select
+														value={eleccionDe(v)}
+														onchange={(e) => elegir(v, (e.currentTarget as HTMLSelectElement).value)}
+														class="px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white max-w-xs"
+													>
+														<option value="">— Elegir —</option>
+														{#each v.candidatos as c}
+															<option value={`e:${c.id}`}>{c.nombre} ({c.puntaje}% parecido)</option>
+														{/each}
+														{#if v.campo === 'tipo_equipo'}
+															<option value="crear">+ Crear tipo nuevo en el catálogo</option>
+														{:else}
+															<option value="crear" disabled>+ Crear bodega nueva (no habilitado)</option>
+														{/if}
+													</select>
+													{#if v.origen === 'automatica' && v.resolucion}
+														<Badge variant="info">Sugerida</Badge>
+													{:else if v.origen === 'usuario'}
+														<Badge>Elegida</Badge>
+													{/if}
+												</div>
+												{#if v.resolucion?.accion === 'crear'}
+													<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2 max-w-xl">
+														<label class="text-xs text-muted">
+															Nombre
+															<input
+																value={v.resolucion.nombre}
+																onchange={(e) => editarTipoNuevo(v, 'nombre', (e.currentTarget as HTMLInputElement).value)}
+																class="w-full px-2 py-1.5 border border-border rounded-md text-sm text-foreground"
+															/>
+														</label>
+														<label class="text-xs text-muted">
+															Categoría
+															<select
+																value={v.resolucion.categoria}
+																onchange={(e) => editarTipoNuevo(v, 'categoria', (e.currentTarget as HTMLSelectElement).value)}
+																class="w-full px-2 py-1.5 border border-border rounded-md text-sm text-foreground bg-white"
+															>
+																{#each CATEGORIAS_TIPO as cat}<option value={cat}>{cat}</option>{/each}
+															</select>
+														</label>
+														<label class="text-xs text-muted">
+															Marca
+															<input
+																value={v.resolucion.marca}
+																onchange={(e) => editarTipoNuevo(v, 'marca', (e.currentTarget as HTMLInputElement).value)}
+																class="w-full px-2 py-1.5 border border-border rounded-md text-sm text-foreground"
+															/>
+														</label>
+														<label class="text-xs text-muted">
+															Modelo
+															<input
+																value={v.resolucion.modelo}
+																onchange={(e) => editarTipoNuevo(v, 'modelo', (e.currentTarget as HTMLInputElement).value)}
+																class="w-full px-2 py-1.5 border border-border rounded-md text-sm text-foreground"
+															/>
+														</label>
+													</div>
+													{#if v.resolucion.requiereSerialNumber !== null}
+														<div class="text-xs text-muted mt-1">
+															{v.resolucion.requiereSerialNumber
+																? 'Con número de serie (las filas traen serie).'
+																: 'Consumible por unidad (las filas traen stock, sin serie).'}
+														</div>
+													{/if}
+												{/if}
+												{#if v.error}
+													<div class="text-xs text-destructive mt-1">{v.error}</div>
+												{/if}
+											</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+						<div class="flex items-center justify-end gap-3 mt-3">
+							{#if resolucionesSinAplicar}
+								<span class="text-xs text-amber-700">Hay cambios sin aplicar.</span>
+							{/if}
+							<Button variant="secondary" onclick={validar} loading={cargando} disabled={!resolucionesSinAplicar}>
+								Aplicar y volver a validar
+							</Button>
+						</div>
 					</div>
 				{/if}
 
@@ -516,7 +723,11 @@
 				</div>
 
 				<div class="flex justify-end mt-4">
-					<Button onclick={() => (mostrarConfirmar = true)} disabled={!validacion.puede_confirmar} loading={cargando}>
+					<Button
+						onclick={() => (mostrarConfirmar = true)}
+						disabled={!validacion.puede_confirmar || resolucionesSinAplicar}
+						loading={cargando}
+					>
 						Confirmar importación
 					</Button>
 				</div>
@@ -529,7 +740,7 @@
 	open={mostrarConfirmar}
 	title="Confirmar importación"
 	message={validacion
-		? `Se registrarán ${validacion.resumen.unidades} unidad(es) y ${validacion.resumen.consumibles} línea(s) de consumibles${validacion.resumen.omitidas > 0 ? ` (${validacion.resumen.omitidas} fila(s) ya existen y se omiten)` : ''}. Se guarda todo o nada. ¿Continuar?`
+		? `Se registrarán ${validacion.resumen.unidades} unidad(es) y ${validacion.resumen.consumibles} línea(s) de consumibles${validacion.tipos_nuevos.length > 0 ? `, y se crearán ${validacion.tipos_nuevos.length} tipo(s) de equipo nuevo(s) en el catálogo (${validacion.tipos_nuevos.map((t) => t.nombre).join(', ')})` : ''}${validacion.resumen.omitidas > 0 ? ` (${validacion.resumen.omitidas} fila(s) ya existen y se omiten)` : ''}. Se guarda todo o nada. ¿Continuar?`
 		: ''}
 	confirmlabel="Importar"
 	cancellabel="Cancelar"

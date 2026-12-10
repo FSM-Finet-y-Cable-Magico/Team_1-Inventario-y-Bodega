@@ -954,6 +954,7 @@ export interface ItemImportado {
 	id_unidad: number | null;
 	numero_serie: string | null;
 	tipo_equipo: string;
+	tipo_nuevo: boolean;
 	modelo: string | null;
 	bodega: string;
 	estado: string | null;
@@ -981,6 +982,7 @@ export interface FilaImportacion {
 	datos: {
 		clase: 'unidad' | 'consumible';
 		tipo_equipo: string;
+		tipo_nuevo?: boolean;
 		bodega: string;
 		numero_serie: string | null;
 		mac_address: string | null;
@@ -1005,8 +1007,49 @@ export interface ResumenImportacion {
 	consumibles: number;
 	cantidad_consumibles: number;
 }
+// sc-158: valores de tipo/bodega que no calzan exacto y cómo se resuelven
+export type ResolucionTipoImportacion =
+	| { accion: 'existente'; id: number }
+	| { accion: 'crear'; nombre: string; categoria?: string; marca?: string; modelo?: string };
+export type ResolucionBodegaImportacion = { accion: 'existente'; id: number } | { accion: 'crear'; nombre: string };
+export interface ResolucionesImportacion {
+	tipos: Record<string, ResolucionTipoImportacion>;
+	bodegas: Record<string, ResolucionBodegaImportacion>;
+}
+export interface ValorAResolverImportacion {
+	campo: 'tipo_equipo' | 'bodega';
+	valor: string;
+	filas: number;
+	origen: 'automatica' | 'usuario' | 'pendiente';
+	resolucion:
+		| { accion: 'existente'; id: number; nombre: string }
+		| {
+				accion: 'crear';
+				nombre: string;
+				categoria: string;
+				marca: string;
+				modelo: string;
+				requiereSerialNumber: boolean | null;
+		  }
+		| null;
+	candidatos: { id: number; nombre: string; puntaje: number }[];
+	error: string | null;
+}
+export interface TipoNuevoImportacion {
+	id_temporal: number;
+	nombre: string;
+	categoria: string;
+	marca: string;
+	modelo: string;
+	requiereSerialNumber: boolean;
+	unidadMedida: string | null;
+	fila: number;
+	filas: number;
+}
 export interface ValidacionImportacion {
 	filas: FilaImportacion[];
+	tipos_nuevos: TipoNuevoImportacion[];
+	valores_a_resolver: ValorAResolverImportacion[];
 	resumen: ResumenImportacion;
 	puede_confirmar: boolean;
 }

@@ -692,12 +692,14 @@ export function descargarPlantillaImportacion(formato: 'csv' | 'xlsx') {
 function formularioImportacion(
 	archivo: File,
 	mapeo?: import('$lib/types').MapeoImportacion,
-	opciones?: import('$lib/types').OpcionesImportacion
+	opciones?: import('$lib/types').OpcionesImportacion,
+	resoluciones?: import('$lib/types').ResolucionesImportacion
 ) {
 	const form = new FormData();
 	form.append('archivo', archivo);
 	if (mapeo) form.append('mapeo', JSON.stringify(mapeo));
 	if (opciones) form.append('opciones', JSON.stringify(opciones));
+	if (resoluciones) form.append('resoluciones', JSON.stringify(resoluciones));
 	return form;
 }
 
@@ -712,11 +714,12 @@ export async function analizarImportacion(archivo: File) {
 export async function validarImportacion(
 	archivo: File,
 	mapeo: import('$lib/types').MapeoImportacion,
-	opciones: import('$lib/types').OpcionesImportacion
+	opciones: import('$lib/types').OpcionesImportacion,
+	resoluciones?: import('$lib/types').ResolucionesImportacion
 ) {
 	const r = await api.post<{ data: import('$lib/types').ValidacionImportacion; message: string }>(
 		'/inventario/importacion/validar',
-		formularioImportacion(archivo, mapeo, opciones)
+		formularioImportacion(archivo, mapeo, opciones, resoluciones)
 	);
 	return r;
 }
@@ -724,14 +727,15 @@ export async function validarImportacion(
 export async function confirmarImportacion(
 	archivo: File,
 	mapeo: import('$lib/types').MapeoImportacion,
-	opciones: import('$lib/types').OpcionesImportacion
+	opciones: import('$lib/types').OpcionesImportacion,
+	resoluciones?: import('$lib/types').ResolucionesImportacion
 ) {
 	return api.post<{
 		data: { resumen: import('$lib/types').ResumenImportacion; importados: import('$lib/types').ItemImportado[] };
 		message: string;
 	}>(
 		'/inventario/importacion/confirmar',
-		formularioImportacion(archivo, mapeo, opciones)
+		formularioImportacion(archivo, mapeo, opciones, resoluciones)
 	);
 }
 

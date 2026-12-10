@@ -31,6 +31,8 @@ const subida = FileInterceptor('archivo', {
 interface CuerpoImportacion {
   mapeo?: string;
   opciones?: string;
+  // sc-158: cómo resolver tipos/bodegas que no calzan exacto
+  resoluciones?: string;
 }
 
 // sc-120 · Importación masiva de inventario · ImportacionInventarioController
@@ -64,7 +66,13 @@ export class ImportacionInventarioController {
     @Body() cuerpo: CuerpoImportacion,
     @CurrentUser() actor: ActorImportacion,
   ) {
-    return this.servicio.validar(archivo, cuerpo.mapeo, cuerpo.opciones, actor);
+    return this.servicio.validar(
+      archivo,
+      cuerpo.mapeo,
+      cuerpo.opciones,
+      actor,
+      cuerpo.resoluciones,
+    );
   }
 
   @Post('confirmar')
@@ -80,6 +88,7 @@ export class ImportacionInventarioController {
       cuerpo.mapeo,
       cuerpo.opciones,
       actor,
+      cuerpo.resoluciones,
     );
   }
 }
