@@ -726,7 +726,10 @@ export async function confirmarImportacion(
 	mapeo: import('$lib/types').MapeoImportacion,
 	opciones: import('$lib/types').OpcionesImportacion
 ) {
-	return api.post<{ data: { resumen: import('$lib/types').ResumenImportacion }; message: string }>(
+	return api.post<{
+		data: { resumen: import('$lib/types').ResumenImportacion; importados: import('$lib/types').ItemImportado[] };
+		message: string;
+	}>(
 		'/inventario/importacion/confirmar',
 		formularioImportacion(archivo, mapeo, opciones)
 	);
