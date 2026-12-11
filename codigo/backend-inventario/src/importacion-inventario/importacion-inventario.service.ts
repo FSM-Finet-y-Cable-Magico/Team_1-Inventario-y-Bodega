@@ -31,6 +31,7 @@ import {
   macCanonica,
   OPCIONES_POR_DEFECTO,
   OpcionesNormalizacion,
+  Resoluciones,
   ResultadoValidacion,
   validarFilas,
 } from './validacion';
@@ -42,6 +43,7 @@ export interface ItemImportado {
   id_unidad: number | null;
   numero_serie: string | null;
   tipo_equipo: string;
+  tipo_nuevo: boolean;
   modelo: string | null;
   bodega: string;
   estado: string | null;
@@ -179,12 +181,14 @@ export class ImportacionInventarioService {
     mapeoCrudo: unknown,
     opcionesCrudas: unknown,
     actor: ActorImportacion,
+    resolucionesCrudas?: unknown,
   ) {
     const { resultado } = await this.prevalidar(
       archivo,
       mapeoCrudo,
       opcionesCrudas,
       actor,
+      resolucionesCrudas,
     );
     return {
       success: true,
@@ -206,12 +210,14 @@ export class ImportacionInventarioService {
     mapeoCrudo: unknown,
     opcionesCrudas: unknown,
     actor: ActorImportacion,
+    resolucionesCrudas?: unknown,
   ) {
-    const { resultado, mapeo, opciones } = await this.prevalidar(
+    const { resultado, mapeo, opciones, resoluciones } = await this.prevalidar(
       archivo,
       mapeoCrudo,
       opcionesCrudas,
       actor,
+      resolucionesCrudas,
     );
     if (resultado.resumen.con_error > 0) {
       throw new BadRequestException({
@@ -241,6 +247,49 @@ export class ImportacionInventarioService {
     await queryRunner.startTransaction();
     try {
       const m = queryRunner.manager;
+      // sc-158: primero se crean los tipos que no existían en el catálogo
+      const idsTipos = new Map<number, number>();
+      for (const t of resultado.tipos_nuevos) {
+        const creado = await m.save(
+          m.create(TipoEquipo, {
+            id_empresa: actor.id_empresa,
+            nombre: t.nombre,
+            categoria: t.categoria,
+            marca: t.marca,
+            modelo: t.modelo,
+            descripcionTecnica: `Creado por la importación de la planilla "${nombreArchivo}" (fila ${t.fila}). Complete categoría, marca y modelo en el catálogo.`,
+            requiereSerialNumber: t.requiereSerialNumber,
+            unidadMedida: t.unidadMedida,
+            garantiaDias: 0,
+            activo: true,
+          }),
+        );
+        idsTipos.set(t.id_temporal, creado.id_tipo_equipo);
+        await m.save(
+          m.create(Auditoria, {
+            id_usuario: actor.id_usuario,
+            accion: 'CREAR',
+            entidad_afectada: 'tipo_equipo',
+            id_entidad_afectada: creado.id_tipo_equipo,
+            valor_anterior: null,
+            valor_nuevo: {
+              nombre: t.nombre,
+              categoria: t.categoria,
+              marca: t.marca,
+              modelo: t.modelo,
+              requiere_serie_individual: t.requiereSerialNumber,
+              unidad_medida: t.unidadMedida,
+              id_empresa: actor.id_empresa,
+              origen: `Importación masiva desde planilla "${nombreArchivo}", fila ${t.fila}`,
+            },
+          }),
+        );
+      }
+      for (const fila of resultado.filas) {
+        if (fila.datos?.tipo_nuevo) {
+          fila.datos.id_tipo_equipo = idsTipos.get(fila.datos.id_tipo_equipo)!;
+        }
+      }
       let unidades = 0;
       let consumibles = 0;
       for (const fila of resultado.filas) {
@@ -250,6 +299,7 @@ export class ImportacionInventarioService {
         const base = {
           fila: fila.fila,
           tipo_equipo: d.tipo_equipo,
+          tipo_nuevo: d.tipo_nuevo,
           bodega: d.bodega,
           unidad_medida: d.unidad_medida,
         };
@@ -313,10 +363,12 @@ export class ImportacionInventarioService {
             filas: resultado.resumen.total,
             unidades,
             consumibles,
+            tipos_creados: [...idsTipos.values()],
             cantidad_consumibles: resultado.resumen.cantidad_consumibles,
             omitidas: resultado.resumen.omitidas,
             mapeo,
             opciones,
+            resoluciones,
           },
         }),
       );
@@ -337,7 +389,7 @@ export class ImportacionInventarioService {
       success: true,
       // sc-156: el inventario que entró con esta importación
       data: { resumen: resultado.resumen, importados },
-      message: `Importación completada: ${resultado.resumen.unidades} unidad(es) y ${resultado.resumen.consumibles} línea(s) de consumibles. ${resultado.resumen.omitidas} fila(s) omitidas (ya existían o sin cambios).`,
+      message: `Importación completada: ${resultado.resumen.unidades} unidad(es) y ${resultado.resumen.consumibles} línea(s) de consumibles${resultado.tipos_nuevos.length > 0 ? `; ${resultado.tipos_nuevos.length} tipo(s) de equipo nuevo(s) creados en el catálogo (complete su marca y modelo)` : ''}. ${resultado.resumen.omitidas} fila(s) omitidas (ya existían, sin cambios o sin bodega).`,
     };
   }
 
@@ -484,10 +536,12 @@ export class ImportacionInventarioService {
     mapeoCrudo: unknown,
     opcionesCrudas: unknown,
     actor: ActorImportacion,
+    resolucionesCrudas?: unknown,
   ) {
     const planilla = await this.leer(archivo);
     const mapeo = interpretarMapeo(mapeoCrudo);
     const opciones = interpretarOpciones(opcionesCrudas);
+    const resoluciones = interpretarResoluciones(resolucionesCrudas);
     const erroresMapeo = erroresDeMapeo(mapeo, planilla.columnas);
     if (erroresMapeo.length > 0) {
       throw new BadRequestException({
@@ -504,8 +558,9 @@ export class ImportacionInventarioService {
       mapeo,
       opciones,
       ctx,
+      resoluciones,
     );
-    return { resultado, mapeo, opciones };
+    return { resultado, mapeo, opciones, resoluciones };
   }
 
   private async cargarContexto(
@@ -651,6 +706,56 @@ export function interpretarOpciones(valor: unknown): OpcionesNormalizacion {
     serie_rellenar_ceros: crudo?.serie_rellenar_ceros === true,
     mac_unificar: crudo?.mac_unificar === true,
   };
+}
+
+// sc-158: { tipos: { "<valor>": {accion:'existente', id} | {accion:'crear', nombre, ...} },
+//           bodegas: { "<valor>": {accion:'existente', id} | {accion:'omitir'} } }
+// Las bodegas no se crean desde la importación.
+export function interpretarResoluciones(valor: unknown): Resoluciones {
+  const crudo = parsearJson(valor, 'resoluciones') as Record<string, unknown>;
+  const invalido = () =>
+    new BadRequestException('Las resoluciones de valores son inválidas.');
+  if (!crudo || typeof crudo !== 'object' || Array.isArray(crudo)) {
+    throw invalido();
+  }
+  const resultado: Resoluciones = { tipos: {}, bodegas: {} };
+  const texto = (x: unknown, max: number) =>
+    typeof x === 'string' && x.length <= max ? x : undefined;
+  for (const grupo of ['tipos', 'bodegas'] as const) {
+    const entradas = crudo[grupo] ?? {};
+    if (typeof entradas !== 'object' || Array.isArray(entradas)) {
+      throw invalido();
+    }
+    for (const [valorPlanilla, r] of Object.entries(
+      entradas as Record<string, unknown>,
+    )) {
+      const res = r as Record<string, unknown>;
+      if (!res || typeof res !== 'object') throw invalido();
+      if (grupo === 'bodegas' && res.accion === 'omitir') {
+        resultado.bodegas[valorPlanilla] = { accion: 'omitir' };
+      } else if (res.accion === 'existente' && Number.isInteger(res.id)) {
+        resultado[grupo][valorPlanilla] = {
+          accion: 'existente',
+          id: res.id as number,
+        };
+      } else if (
+        grupo === 'tipos' &&
+        res.accion === 'crear' &&
+        texto(res.nombre, 100)
+      ) {
+        resultado.tipos[valorPlanilla] = {
+          accion: 'crear',
+          nombre: res.nombre as string,
+          categoria: texto(res.categoria, 40),
+          marca: texto(res.marca, 60),
+          modelo: texto(res.modelo, 60),
+        };
+      } else {
+        throw invalido();
+      }
+    }
+  }
+  return resultado;
 }
 
 export function puedeConfirmar(r: ResultadoValidacion): boolean {
