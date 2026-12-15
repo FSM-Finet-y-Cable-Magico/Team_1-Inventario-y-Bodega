@@ -29,7 +29,14 @@ Roles en uso: `ADMIN`, `ADMIN_BODEGA`, `TECNICO_TERRENO`.
 `id_usuario` PK · `id_empresa` (nullable) · `nombre_completo` NOT NULL ·
 `nombre_usuario` UNIQUE · `email` UNIQUE · `password_hash` NOT NULL · `activo` (default true) ·
 `intentos_fallidos` (default 0) · `bloqueado_hasta` timestamptz · `debe_cambiar_password` (default false) ·
-`fecha_creacion`
+`fecha_creacion` · `rut` (12) · `version_sesion` (default 0) · `fecha_eliminacion` timestamptz ·
+`acceso_pendiente` (default false) · `es_password_temporal` (default true)
+
+### `g8_usuario_gestion_accesos` / `g8_usuario_acceso_modulo` — accesos centralizados (CRM)
+sc-205, contrato SC-168. Las administra el CRM; Inventario **solo las lee** (detalle en
+`05-backend/auth.md` §3). `migrar.ts` e `init.sql` las crean únicamente en bases locales.
+- `g8_usuario_gestion_accesos`: `id_usuario` PK FK → `usuario` · `version`
+- `g8_usuario_acceso_modulo`: PK (`id_usuario`, `modulo`) · `perfil` · `id_empresa` FK → `empresa`
 
 ### `usuario_rol` — relación N:M usuario ↔ rol
 `id_usuario_rol` PK · `id_usuario` · `id_rol` · `fecha_asignacion`

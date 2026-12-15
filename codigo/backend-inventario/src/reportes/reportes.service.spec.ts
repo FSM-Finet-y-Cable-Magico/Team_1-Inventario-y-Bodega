@@ -171,6 +171,9 @@ describe('ReportesService - CU-87, CU-90, CU-92', () => {
             id_empresa: 1,
           },
         ])
+        // sc-205: cuentas gestionadas por el CRM (ninguna)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
         .mockResolvedValueOnce([
           {
             id_ot: 501,

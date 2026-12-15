@@ -506,3 +506,29 @@ CREATE TABLE IF NOT EXISTS inventario_trabajador (
 -- sc-119: trabajador que tiene la unidad (estado 'Asignado a trabajador')
 ALTER TABLE unidad_equipo ADD COLUMN IF NOT EXISTS id_trabajador_asignado INTEGER
     REFERENCES trabajador_empresa(id_trabajador);
+
+-- sc-205 (contrato SC-168 del CRM): solo para bases locales; en la BDD global
+-- estas columnas y tablas las administra el CRM e Inventario solo las lee.
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS version_sesion integer DEFAULT 0;
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS fecha_eliminacion timestamptz;
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS acceso_pendiente boolean NOT NULL DEFAULT false;
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS es_password_temporal boolean DEFAULT true;
+CREATE TABLE IF NOT EXISTS g8_usuario_gestion_accesos (
+    id_usuario integer PRIMARY KEY,
+    version integer NOT NULL DEFAULT 1,
+    CONSTRAINT g8_usuario_gestion_accesos_version_check CHECK (version > 0),
+    CONSTRAINT g8_usuario_gestion_accesos_id_usuario_fkey FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE NO ACTION ON UPDATE NO ACTION
+);
+CREATE TABLE IF NOT EXISTS g8_usuario_acceso_modulo (
+    id_usuario integer NOT NULL,
+    modulo varchar(20) NOT NULL,
+    perfil varchar(40) NOT NULL,
+    id_empresa integer,
+    PRIMARY KEY (id_usuario, modulo),
+    CONSTRAINT g8_usuario_acceso_modulo_perfil_check CHECK ((modulo = 'CRM' AND perfil IN ('Administrador','Comercial','Soporte'))
+      OR (modulo = 'INVENTARIO' AND perfil IN ('ADMIN','ADMIN_BODEGA','TECNICO_TERRENO'))
+      OR (modulo = 'TERRENO' AND perfil IN ('ADMIN','JEFE_TECNICO','TECNICO'))),
+    CONSTRAINT g8_usuario_acceso_modulo_empresa_check CHECK (id_empresa IS NOT NULL OR (modulo = 'CRM' AND perfil = 'Administrador')),
+    CONSTRAINT g8_usuario_acceso_modulo_id_usuario_fkey FOREIGN KEY (id_usuario) REFERENCES g8_usuario_gestion_accesos (id_usuario) ON DELETE NO ACTION ON UPDATE NO ACTION,
+    CONSTRAINT g8_usuario_acceso_modulo_id_empresa_fkey FOREIGN KEY (id_empresa) REFERENCES empresa (id_empresa) ON DELETE NO ACTION ON UPDATE NO ACTION
+);

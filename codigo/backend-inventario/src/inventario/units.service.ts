@@ -14,6 +14,7 @@ import { Bodega } from '../bodegas/entities/bodega.entity';
 import { StockConsumible } from '../bodegas/entities/stock-consumible.entity';
 import { Usuario } from '../usuarios/entities/usuario.entity';
 import { EMPRESAS } from '../companies/companies.service';
+import { formatearRut } from '../common/rut';
 import { CatalogService } from './catalog.service';
 import { HistorialEstado } from './entities/historial-estado.entity';
 import { EditarDatosUnidadDto } from './dto/editar-datos-unidad.dto';
@@ -1883,7 +1884,7 @@ export class UnitsService {
       const datos = {
         id_usuario: tecnico?.id_usuario ?? unidad.idTecnicoAsignado ?? null,
         nombre_completo: tecnico?.nombre_completo ?? null,
-        rut: tecnico?.rut ?? null,
+        rut: formatearRut(tecnico?.rut),
       };
       return {
         tipo: 'TECNICO',

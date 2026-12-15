@@ -16,6 +16,12 @@ import { UpdateUsuarioDto } from './dto/update-usuario.dto';
 import * as bcrypt from 'bcrypt';
 import { AuditoriaService } from 'src/auditoria/auditoria.service';
 import { EMPRESAS } from 'src/companies/companies.service';
+import { formatearRut } from '../common/rut';
+import {
+  incrementarVersionSesion,
+  leerConcesiones,
+  perfilGestionado,
+} from '../auth/acceso-modulo';
 
 // Usuarios · UsuariosService (servicio)
 // CU-04 · Creando cuenta de usuario
@@ -61,7 +67,28 @@ export class UsuariosService {
       order: { nombre_completo: 'ASC' },
     });
 
-    let resultado = usuarios.map((u) => this.conRoles(u));
+    // sc-205: las cuentas gestionadas por el CRM muestran su perfil efectivo en
+    // Inventario, no sus roles globales
+    const concesiones = new Map(
+      (
+        await leerConcesiones(
+          this.usuarioRepository.manager,
+          usuarios.map((u) => u.id_usuario),
+        )
+      )?.map((c) => [c.id_usuario, c]),
+    );
+    let resultado = usuarios.map((u) => {
+      const seguro = this.conRoles(u);
+      const concesion = concesiones.get(u.id_usuario);
+      if (!concesion) return seguro;
+      const perfil = perfilGestionado(concesion, idEmpresaActor);
+      return {
+        ...seguro,
+        roles: (perfil
+          ? [{ id_rol: null, nombre_rol: perfil, descripcion: null }]
+          : []) as unknown as Rol[],
+      };
+    });
 
     if (filtros.rol) {
       resultado = resultado.filter((u) =>
@@ -69,10 +96,12 @@ export class UsuariosService {
       );
     }
 
-    // Agregamos el nombre de la empresa
+    // Agregamos el nombre de la empresa. El RUT se formatea solo aquí (sc-205):
+    // en conRoles, update() reescribiría el RUT compacto que guarda el CRM.
     const mapaEmpresas = new Map(EMPRESAS.map((e) => [e.id, e.nombre]));
     resultado = resultado.map((u) => ({
       ...u,
+      rut: formatearRut(u.rut),
       empresa_nombre: mapaEmpresas.get(u.id_empresa ?? -1) ?? null,
     }));
 
@@ -222,6 +251,7 @@ export class UsuariosService {
     if (!usuario) throw new NotFoundException('Usuario no encontrado.');
 
     await this.usuarioRepository.update(id, { activo: false });
+    await incrementarVersionSesion(this.usuarioRepository.manager, id);
 
     if (actorId) {
       await this.auditoriaService.create({
@@ -314,6 +344,20 @@ export class UsuariosService {
           ),
         );
       }
+    }
+
+    // sc-205: un cambio de roles, estado o empresa cierra las sesiones abiertas
+    const idsAnteriores = new Set(usuario.roles.map((r) => r.id_rol));
+    const cambianRoles =
+      rolesAsignar !== null &&
+      (rolesAsignar.length !== idsAnteriores.size ||
+        rolesAsignar.some((r) => !idsAnteriores.has(r.id_rol)));
+    if (
+      cambianRoles ||
+      usuarioActualizado.activo !== usuario.activo ||
+      usuarioActualizado.id_empresa !== usuario.id_empresa
+    ) {
+      await incrementarVersionSesion(this.usuarioRepository.manager, id);
     }
 
     if (actorId) {

@@ -11,7 +11,7 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
 | POST | `/api/usuario` | `ADMIN` | CU-04: crear usuario. |
-| GET | `/api/usuario` | `ADMIN` | CU-05: listar con filtros `activo`, `buscar`, `rol`. |
+| GET | `/api/usuario` | `ADMIN`, `ADMIN_BODEGA` (sc-205: selector de técnicos de salidas) | CU-05: listar con filtros `activo`, `buscar`, `rol`. |
 | GET | `/api/usuario/:id` | `ADMIN` | Detalle. (No aplica aislamiento de empresa.) |
 | PATCH | `/api/usuario/:id` | `ADMIN` | CU-06: editar usuario. |
 | DELETE | `/api/usuario/:id` | `ADMIN` | CU-07: desactivar (baja lógica). |
@@ -23,6 +23,8 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
   - Búsqueda `ILIKE` sobre `nombre_completo` o `nombre_usuario`; filtro por rol post-query.
   - **CU-05 Excepción 1:** sin coincidencias → `[]` (el front muestra el mensaje).
   - Añade `empresa_nombre` desde el mapa `EMPRESAS`.
+  - **sc-205:** las cuentas gestionadas por el CRM muestran su perfil de Inventario (`id_rol: null`) o
+    `roles: []` si no tienen concesión. El `rut` sale como `XXXXXXXX-X`; en la base no se modifica.
 - **`create(dto, actor)`** (CU-04)
   - El nuevo usuario **hereda la empresa del actor**; pedir otra →
     `ForbiddenException('No puede crear usuarios en otra empresa.')`.
@@ -34,11 +36,12 @@ Controller-level: `@UseGuards(AuthGuard('jwt'), RolesGuard)`.
 - **`remove(id, actorId, idEmpresaActor)`** (CU-07)
   - **Excepción 1:** no puede desactivar **su propia cuenta** → `BadRequestException`.
   - Un usuario de otra empresa responde `404` (sc-121).
-  - Baja **lógica** (`activo: false`). Audita `DESACTIVAR`.
+  - Baja **lógica** (`activo: false`). Incrementa `version_sesion` (sc-205). Audita `DESACTIVAR`.
 - **`update(id, dto, actorId, idEmpresaActor)`** (CU-06/07)
   - Un usuario de otra empresa responde `404`; no se puede auto-desactivar.
   - `password` no se actualiza por esta vía; `id_empresa` no se cambia (sc-121).
   - **CU-06:** roles editables, validados y reemplazados (Excepción 2: no se asigna `superusuario`).
+  - Incrementa `version_sesion` si cambian roles, estado o empresa (sc-205).
   - Snapshot `anterior` para auditoría `ACTUALIZAR`.
 
 ### 3. Entidades

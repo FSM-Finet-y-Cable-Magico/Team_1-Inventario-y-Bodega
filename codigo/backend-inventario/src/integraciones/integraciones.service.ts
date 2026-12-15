@@ -28,6 +28,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CierresTrabajoService } from './cierres-trabajo.service';
 import { IntegracionContexto } from './guards/api-key.guard';
 import { Usuario } from '../usuarios/entities/usuario.entity';
+import { variantesRut } from '../common/rut';
 
 // sc-113: mapeo de las acciones semánticas que emite G3 en el cierre de OT
 // hacia los literales exactos de nuestra máquina de estados (con tildes).
@@ -1257,9 +1258,8 @@ export class IntegracionesService {
       if (porId) return { id: idTecnico };
     }
     if (rut !== null) {
-      for (const variante of [
-        ...new Set([rut, rut.replace(/\./g, '').toUpperCase()]),
-      ]) {
+      // sc-205: el CRM guarda el RUT compacto
+      for (const variante of variantesRut(rut)) {
         const porRut = await manager.findOne(Usuario, {
           where: { rut: variante },
         });

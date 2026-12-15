@@ -12,6 +12,11 @@ import { LoginDto } from './dto/login.dto';
 import { JwtService } from '@nestjs/jwt';
 import { AuditoriaService } from 'src/auditoria/auditoria.service';
 import { EMPRESAS } from 'src/companies/companies.service';
+import {
+  incrementarVersionSesion,
+  MSG_SIN_ACCESO,
+  resolverAcceso,
+} from './acceso-modulo';
 
 const MAX_INTENTOS = 5;
 const MINUTOS_BLOQUEO = 15;
@@ -100,28 +105,38 @@ export class AuthService {
       bloqueado_hasta: null,
     });
 
+    // sc-205: estado, empresa y perfil vigentes (cuentas gestionadas por el CRM
+    // usan solo su concesión de INVENTARIO)
+    const acceso = await resolverAcceso(
+      this.usuarioRepository.manager,
+      usuario.id_usuario,
+    );
+    if (!acceso.permitido) {
+      throw new UnauthorizedException(
+        acceso.motivo === 'SIN_ACCESO'
+          ? MSG_SIN_ACCESO
+          : 'Cuenta desactivada. Contacte al administrador.',
+      );
+    }
+
     // CU-10: con la bandera activa se impide el acceso hasta establecer una nueva contraseña
     if (usuario.debe_cambiar_password) {
       return { debe_cambiar_password: true };
     }
 
     // CU-13/CU-14 E1: usuario sin empresa asignada
-    if (usuario.id_empresa === null || usuario.id_empresa === undefined) {
+    if (acceso.id_empresa === null || acceso.id_empresa === undefined) {
       throw new UnauthorizedException(
         'Su cuenta no tiene empresa asignada. Contacte al administrador.',
       );
     }
 
-    const roles = [
-      ...new Set(
-        usuario.usuarioRoles?.map((ur) => codigoRol(ur.rol.nombre_rol)) ?? [],
-      ),
-    ];
     const payload = {
       sub: usuario.id_usuario,
       nombre_usuario: usuario.nombre_usuario,
-      id_empresa: usuario.id_empresa,
-      roles,
+      id_empresa: acceso.id_empresa,
+      roles: acceso.roles,
+      version_sesion: acceso.version_sesion,
     };
     const access_token = await this.jwtService.signAsync(payload);
 
@@ -140,17 +155,25 @@ export class AuthService {
       access_token,
       usuario: {
         ...usuarioSeguro,
+        id_empresa: acceso.id_empresa,
+        // sc-205: el perfil de una cuenta gestionada no es una fila de rol.
         // sc-121: superusuario se traduce a ADMIN; se deja un rol por código
-        roles: (
-          usuario.usuarioRoles?.map((ur) => ({
-            ...ur.rol,
-            nombre_rol: codigoRol(ur.rol.nombre_rol),
-          })) ?? []
-        ).filter(
-          (r, i, todos) =>
-            todos.findIndex((x) => x.nombre_rol === r.nombre_rol) === i,
-        ),
-        empresa: EMPRESAS.find((e) => e.id === usuario.id_empresa) ?? null,
+        roles: acceso.gestionada
+          ? acceso.roles.map((perfil) => ({
+              id_rol: null,
+              nombre_rol: perfil,
+              descripcion: null,
+            }))
+          : (
+              usuario.usuarioRoles?.map((ur) => ({
+                ...ur.rol,
+                nombre_rol: codigoRol(ur.rol.nombre_rol),
+              })) ?? []
+            ).filter(
+              (r, i, todos) =>
+                todos.findIndex((x) => x.nombre_rol === r.nombre_rol) === i,
+            ),
+        empresa: EMPRESAS.find((e) => e.id === acceso.id_empresa) ?? null,
       },
     };
   }
@@ -196,10 +219,17 @@ export class AuthService {
 
     const salt = await bcrypt.genSalt(12);
     const hash = await bcrypt.hash(dto.nueva_password, salt);
-    await this.usuarioRepository.update(usuario.id_usuario, {
-      password_hash: hash,
-      debe_cambiar_password: false,
-    });
+    // sc-205: una sola sentencia para que la clave, las marcas temporales y la
+    // versión de sesión cambien juntas (cierra las sesiones abiertas)
+    await this.usuarioRepository.manager.query(
+      `UPDATE usuario
+       SET password_hash = $1,
+           debe_cambiar_password = false,
+           es_password_temporal = false,
+           version_sesion = COALESCE(version_sesion, 0) + 1
+       WHERE id_usuario = $2`,
+      [hash, usuario.id_usuario],
+    );
 
     await this.auditoriaService.create({
       id_usuario: usuario.id_usuario,
@@ -253,6 +283,8 @@ export class AuthService {
       password_hash: hash,
       debe_cambiar_password: true,
     });
+    // sc-205: las sesiones abiertas con la clave anterior dejan de valer
+    await incrementarVersionSesion(this.usuarioRepository.manager, targetId);
 
     await this.auditoriaService.create({
       id_usuario: actorId,
