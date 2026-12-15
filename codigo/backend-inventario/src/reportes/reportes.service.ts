@@ -1,4 +1,5 @@
 import { nombresDeRol } from '../common/roles-equivalencia';
+import { consultarTecnicos } from '../auth/acceso-modulo';
 import {
   BadRequestException,
   ForbiddenException,
@@ -205,33 +206,12 @@ export class ReportesService {
       );
     }
 
-    const tecnicosQb = this.dataSource
-      .getRepository(Usuario)
-      .createQueryBuilder('u')
-      .innerJoin('u.usuarioRoles', 'ur')
-      .innerJoin('ur.rol', 'r')
-      .where('u.activo = true')
-      .andWhere('r.nombre_rol IN (:...rolesTecnico)', {
-        rolesTecnico: nombresDeRol('TECNICO_TERRENO'),
-      });
-    if (idEmpresa !== undefined && idEmpresa !== null) {
-      tecnicosQb.andWhere('u.id_empresa = :idEmpresa', { idEmpresa });
-    }
-    if (filtros.id_usuario !== undefined) {
-      tecnicosQb.andWhere('u.id_usuario = :idUsuario', {
-        idUsuario: filtros.id_usuario,
-      });
-    }
-    const tecnicos = (
-      await tecnicosQb
-        .orderBy('u.nombre_completo', 'ASC')
-        .addOrderBy('u.id_usuario', 'ASC')
-        .getMany()
-    ).map((u) => ({
-      id_usuario: u.id_usuario,
-      nombre_completo: u.nombre_completo,
-      id_empresa: u.id_empresa,
-    }));
+    // sc-205: perfil efectivo (heredados + gestionados por el CRM)
+    const tecnicos = await consultarTecnicos(this.dataSource, {
+      idEmpresa,
+      idUsuario: filtros.id_usuario,
+      nombresRolTecnico: nombresDeRol('TECNICO_TERRENO'),
+    });
 
     if (filtros.id_usuario !== undefined && tecnicos.length === 0) {
       throw new NotFoundException('Técnico no encontrado.');
@@ -1347,22 +1327,11 @@ export class ReportesService {
     }
 
     // 1
-    const tecnicos = await this.dataSource.query(
-      `SELECT u.id_usuario, u.nombre_completo, u.id_empresa
-       FROM usuario u
-       INNER JOIN usuario_rol ur ON ur.id_usuario = u.id_usuario
-       INNER JOIN rol r ON r.id_rol = ur.id_rol
-       WHERE u.activo = true
-         AND r.nombre_rol = ANY($3::text[])
-         AND ($1::int IS NULL OR u.id_empresa = $1)
-         AND ($2::int IS NULL OR u.id_usuario = $2)
-       ORDER BY u.nombre_completo ASC, u.id_usuario ASC`,
-      [
-        idEmpresa ?? null,
-        filtros.id_tecnico ?? null,
-        nombresDeRol('TECNICO_TERRENO'),
-      ],
-    );
+    const tecnicos = await consultarTecnicos(this.dataSource, {
+      idEmpresa,
+      idUsuario: filtros.id_tecnico,
+      nombresRolTecnico: nombresDeRol('TECNICO_TERRENO'),
+    });
 
     if (filtros.id_tecnico !== undefined && tecnicos.length === 0) {
       throw new NotFoundException('Técnico no encontrado.');

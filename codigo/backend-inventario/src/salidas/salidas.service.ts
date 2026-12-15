@@ -1,4 +1,3 @@
-import { codigoRol } from '../common/roles-equivalencia';
 import {
   BadRequestException,
   Injectable,
@@ -18,6 +17,7 @@ import { HistorialEstado } from '../inventario/entities/historial-estado.entity'
 import { MovimientoInventario } from '../transferencias/entities/movimiento-inventario.entity';
 import { Usuario } from '../usuarios/entities/usuario.entity';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { resolverAcceso } from '../auth/acceso-modulo';
 
 export const TIPO_MOVIMIENTO_SALIDA = 'SALIDA_A_TECNICO';
 
@@ -73,17 +73,21 @@ export class SalidasService {
     // Precondición: técnicos activos con rol TECNICO_TERRENO de la empresa
     const tecnico = await this.dataSource.getRepository(Usuario).findOne({
       where: { id_usuario: dto.id_tecnico, activo: true },
-      relations: { usuarioRoles: { rol: true } },
     });
-    const rolesTecnico = (tecnico?.usuarioRoles ?? []).map((ur) =>
-      codigoRol(ur.rol?.nombre_rol),
-    );
-    if (!tecnico || !rolesTecnico.includes('TECNICO_TERRENO')) {
+    // sc-205: perfil efectivo; un técnico creado en el CRM no tiene rol global
+    const acceso = tecnico
+      ? await resolverAcceso(this.dataSource, tecnico.id_usuario)
+      : null;
+    if (
+      !tecnico ||
+      !acceso?.permitido ||
+      !acceso.roles.includes('TECNICO_TERRENO')
+    ) {
       throw new BadRequestException(
         'El técnico destinatario no existe o no está activo en su empresa.',
       );
     }
-    if (tecnico.id_empresa !== idEmpresaContexto) {
+    if (acceso.id_empresa !== idEmpresaContexto) {
       throw new BadRequestException(
         'El técnico destinatario no pertenece a su empresa.',
       );

@@ -24,7 +24,9 @@
 - **CU-10:** si `debe_cambiar_password` → devuelve `{ debe_cambiar_password: true }` (no da token).
 - **CU-13/14 Excepción 1:** si el usuario no tiene empresa (`id_empresa` null) → error
   `'Su cuenta no tiene empresa asignada. Contacte al administrador.'`.
-- Genera JWT: `payload = { sub, nombre_usuario, id_empresa, roles }`, expira en **2h**.
+- **sc-205:** tras validar la contraseña, `resolverAcceso` (§3) decide si la cuenta entra y con qué
+  empresa y roles. Sin concesión en Inventario → `'Su cuenta no tiene acceso a Inventario. Contacte al administrador.'`.
+- Genera JWT: `payload = { sub, nombre_usuario, id_empresa, roles, version_sesion }`, expira en **2h**.
 - Audita `LOGIN`. Devuelve `{ access_token, usuario }` (sin `password_hash`; con `roles` y `empresa`).
 
 ### Logout (CU-11/12)
@@ -34,20 +36,32 @@
 
 ### Cambiar password (CU-10)
 - Valida password actual (`bcrypt.compare`) y que la cuenta no esté bloqueada/desactivada.
-- Hashea la nueva con salt 12 y setea `debe_cambiar_password: false`.
+- Hashea la nueva con salt 12 y, en una sola sentencia, limpia `debe_cambiar_password` y
+  `es_password_temporal` e incrementa `version_sesion` (sc-205: cierra las sesiones abiertas).
 - Audita `CAMBIAR_PASSWORD`.
 
 ### Restablecer password (CU-10)
 - **Excepción 1:** usuario inactivo o inexistente → `NotFoundException`
   `'No es posible restablecer la contraseña de un usuario inactivo o inexistente.'`.
 - Genera contraseña temporal de 10 caracteres alfanuméricos, hashea con salt 12, setea
-  `debe_cambiar_password: true`.
+  `debe_cambiar_password: true` e incrementa `version_sesion`.
 - Audita `RESTABLECER_PASSWORD` con `valor_nuevo: { accion: 'password temporal generado' }`.
 - Devuelve `{ password_temporal }`.
 
 ## 3. JWT Strategy (`jwt.strategy.ts`)
-Extrae Bearer token, `secretOrKey` = `JWT_SECRET`, mapea `payload` → `req.user`:
+Extrae Bearer token, `secretOrKey` = `JWT_SECRET`, y arma `req.user`:
 `{ id_usuario: sub, nombre_usuario, id_empresa, roles }`.
+
+**sc-205 (contrato SC-168 del CRM):** la empresa y los roles se leen de la base en cada petición, no
+del token (`acceso-modulo.ts`):
+- Cuenta inexistente, desactivada, eliminada o pendiente, o token con `version_sesion` distinta de la
+  vigente (sin versión = 0) → `401`.
+- Cuenta **gestionada** (tiene fila en `g8_usuario_gestion_accesos`): vale solo su concesión
+  `INVENTARIO` de `g8_usuario_acceso_modulo` (`ADMIN`, `ADMIN_BODEGA` o `TECNICO_TERRENO`) y su empresa.
+  Sin concesión → `401`; nunca se vuelve a los roles globales.
+- Cuenta **heredada** (sin esa fila): roles de `usuario_rol`, como antes.
+- Si las tablas `g8_*` no existen, todas son heredadas. Cualquier otro error de lectura (p. ej. falta
+  el `SELECT`) → `503`.
 
 ## 4. Guards
 

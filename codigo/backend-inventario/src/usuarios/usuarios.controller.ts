@@ -39,8 +39,9 @@ export class UsuariosController {
   // CU-05 · Consultando listado de usuarios
   // sc-118: SIN @Feature('usuarios'): bodegas, salidas (selección de técnico) y
   // reportes usan este listado aunque el panel de usuarios esté desactivado.
+  // sc-205: también ADMIN_BODEGA, que elige al técnico en salidas (antes 403).
   @Get()
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'ADMIN_BODEGA')
   findAll(
     @Query('activo') activo: string,
     @Query('buscar') buscar: string,
