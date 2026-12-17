@@ -176,8 +176,16 @@ docker compose -f docker-compose.vps.yml up -d --build
 ```
 
 Si el backend usa la BDD global (`OMITIR_MIGRACIONES=true`), antes de actualizar hay que pedir a su
-administrador que ejecute los scripts nuevos de `database/global/`. El de esta versión es
-`valor-orden-ingreso.sql`: sin esa columna, las órdenes de ingreso responden error.
+administrador que ejecute los scripts nuevos de `database/global/`. Los de esta versión son, en orden,
+`valor-orden-ingreso.sql` y `produccion-2026-12.sql`: sin ellos, las órdenes de ingreso, los reportes de
+gestión y las solicitudes de desarrollo responden error.
+
+Variables nuevas de esta versión en `.env` (ver `vps.env.example`):
+
+- `SHORTCUT_API_TOKEN`, `SHORTCUT_EPIC_ID`, `SHORTCUT_GROUP_ID`, `SHORTCUT_ESTADO_INICIAL` y
+  `SHORTCUT_WEBHOOK_TOKEN`: conectan la sección "Solicitudes de desarrollo" con Shortcut. Sin token, las
+  solicitudes se guardan como "Pendiente de envío" y se envían solas cuando se configure.
+- El escáner con la cámara del celular solo funciona si la app se abre por HTTPS.
 
 ## Comandos útiles
 
