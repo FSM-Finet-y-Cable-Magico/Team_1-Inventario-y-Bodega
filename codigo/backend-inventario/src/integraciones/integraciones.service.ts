@@ -1211,9 +1211,7 @@ export class IntegracionesService {
       estadoAnterior: estadoOrigen,
       estadoNuevo: regla.estado,
       motivo: motivo,
-      fechaHora: new Date(
-        new Date().toLocaleString('en-US', { timeZone: 'America/Santiago' }),
-      ),
+      fechaHora: new Date(),
     });
     await queryRunner.manager.save(historial);
 

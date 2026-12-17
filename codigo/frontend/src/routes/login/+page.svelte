@@ -95,7 +95,7 @@
 			<!-- CU-10: cambio obligatorio de contraseña tras restablecimiento -->
 			<form
 				onsubmit={handleCambioPassword}
-				class="bg-white rounded-lg border border-border p-6 shadow-sm space-y-4"
+				class="bg-white rounded-lg border border-border p-4 sm:p-6 shadow-sm space-y-4"
 				autocomplete="off"
 			>
 				<h2 class="text-lg font-semibold text-foreground">Establecer nueva contraseña</h2>
@@ -161,7 +161,7 @@
 		{:else}
 		<form
 			onsubmit={handleSubmit}
-			class="bg-white rounded-lg border border-border p-6 shadow-sm space-y-4"
+			class="bg-white rounded-lg border border-border p-4 sm:p-6 shadow-sm space-y-4"
 		>
 			<h2 class="text-lg font-semibold text-foreground">Iniciar sesión</h2>
 

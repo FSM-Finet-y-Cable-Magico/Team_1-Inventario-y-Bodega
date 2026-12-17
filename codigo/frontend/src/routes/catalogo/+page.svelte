@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { userRoles } from '$lib/stores/auth';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getCatalog, createCatalogItem, deleteCatalogItem, hardDeleteCatalogItem, downloadFichaTecnica } from '$lib/api/index';
@@ -11,6 +12,9 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { Plus, RotateCw, Pencil, Trash2, FileText, Ban } from '@lucide/svelte';
+
+	// QA 2026-12: crear, editar y desactivar es solo de ADMIN (el backend también lo exige)
+	const esAdmin = $derived($userRoles.includes('ADMIN'));
 
 	let items = $state<TipoEquipo[]>([]);
 	let loading = $state(true);
@@ -115,23 +119,25 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+<div class="max-w-7xl mx-auto">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<h1 class="text-xl font-bold text-foreground">Catálogo de Equipos</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
 			</Button>
-			<Button onclick={() => (showCreate = true)}>
-				<Plus class="h-4 w-4" />
-				Nuevo tipo
-			</Button>
+			{#if esAdmin}
+				<Button onclick={() => (showCreate = true)}>
+					<Plus class="h-4 w-4" />
+					Nuevo tipo
+				</Button>
+			{/if}
 		</div>
 	</div>
 
-	<div class="flex items-center gap-4 mb-4">
-		<div class="flex-1 max-w-xs">
+	<div class="flex flex-wrap items-center gap-2 sm:gap-3 mb-4">
+		<div class="flex-1 basis-full sm:basis-64 sm:max-w-sm">
 			<SearchInput bind:value={search} placeholder="Buscar por nombre, marca o modelo..." />
 		</div>
 		<select
@@ -221,7 +227,7 @@
 											aria-label="Editar">
 											<Pencil class="h-4 w-4" />
 										</button>
-										{#if item.activo}
+										{#if esAdmin && item.activo}
 											<!-- CU-27: desactivación lógica, solo para tipos activos -->
 											<button onclick={() => (deletingItem = item)}
 												class="p-1.5 rounded-md hover:bg-amber-50 text-muted hover:text-amber-600 transition-colors"
@@ -230,11 +236,13 @@
 											</button>
 										{/if}
 										<!-- CU-27 Excepción 1: eliminación física -->
-										<button onclick={() => (hardDeletingItem = item)}
-											class="p-1.5 rounded-md hover:bg-red-50 text-muted hover:text-destructive transition-colors"
-											aria-label="Eliminar">
-											<Trash2 class="h-4 w-4" />
-										</button>
+										{#if esAdmin}
+											<button onclick={() => (hardDeletingItem = item)}
+												class="p-1.5 rounded-md hover:bg-red-50 text-muted hover:text-destructive transition-colors"
+												aria-label="Eliminar">
+												<Trash2 class="h-4 w-4" />
+											</button>
+										{/if}
 									</div>
 								</td>
 							</tr>
@@ -269,7 +277,7 @@
 			</select>
 		</FormField>
 
-		<div class="grid grid-cols-2 gap-4">
+		<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 			<FormField label="Marca" name="mar" required helper="2-50 caracteres">
 				<input id="mar" type="text" required bind:value={createForm.marca}
 					minlength={2} maxlength={50}

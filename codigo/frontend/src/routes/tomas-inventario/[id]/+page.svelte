@@ -13,6 +13,7 @@
 	import type { TomaInventario, TomaInventarioLinea } from '$lib/types';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
+	import EscanerCodigos from '$lib/components/EscanerCodigos.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { ArrowLeft, FileDown, Save } from '@lucide/svelte';
@@ -95,6 +96,13 @@
 		}
 	}
 
+	// Agrega al conteo una serie leída con el escáner
+	function agregarEscaneada(serie: string): string | void {
+		const actuales = seriesTexto.split('\n').map((s) => s.trim()).filter(Boolean);
+		if (actuales.includes(serie)) return `La serie [${serie}] ya está en el conteo.`;
+		seriesTexto = [...actuales, serie].join('\n');
+	}
+
 	async function guardarYAvisar() {
 		if (await guardarConteo()) success = 'Conteo guardado. Revise las diferencias antes de confirmar.';
 	}
@@ -172,19 +180,19 @@
 	{/if}
 
 	{#if loading}
-		<div class="bg-white rounded-lg border border-border p-6 animate-pulse space-y-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 animate-pulse space-y-4">
 			<div class="h-6 w-48 bg-surface-alt rounded"></div>
 			<div class="h-4 w-full bg-surface-alt rounded"></div>
 		</div>
 	{:else if toma}
-		<div class="bg-white rounded-lg border border-border p-6 mb-6">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 mb-6">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div>
 					<h1 class="text-lg font-semibold text-foreground">Toma #{toma.id_toma} · {toma.bodega_nombre}</h1>
 					<p class="text-sm text-muted">Estado: {estadoLabel[toma.estado]}</p>
 				</div>
 				{#if abierta}
-					<div class="flex items-center gap-2">
+					<div class="flex flex-wrap items-center gap-2">
 						<Button variant="secondary" onclick={() => (showCancelar = true)}>Cancelar toma</Button>
 						<Button variant="secondary" loading={saving} onclick={guardarYAvisar}>
 							<Save class="h-4 w-4" />
@@ -208,7 +216,7 @@
 			</div>
 		{/if}
 
-		<div class="bg-white rounded-lg border border-border p-6 mb-6">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 mb-6">
 			<h2 class="text-base font-semibold text-foreground mb-4">Consumibles</h2>
 			{#if toma.consumibles.length === 0}
 				<EmptyState message="Esta bodega no tiene consumibles que contar" />
@@ -254,10 +262,13 @@
 			{/if}
 		</div>
 
-		<div class="bg-white rounded-lg border border-border p-6">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6">
 			<h2 class="text-base font-semibold text-foreground mb-4">Equipos con número de serie</h2>
 			{#if abierta}
-				<label for="series" class="block text-sm font-medium text-foreground mb-1">Series contadas (una por línea)</label>
+				<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+					<label for="series" class="block text-sm font-medium text-foreground">Series contadas (una por línea)</label>
+					<EscanerCodigos continuo size="sm" etiqueta="Escanear series" onleido={agregarEscaneada} />
+				</div>
 				<textarea id="series" rows="5" bind:value={seriesTexto}
 					class="w-full px-3 py-2 border border-border rounded-md text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary mb-2"></textarea>
 				<p class="text-xs text-muted mb-4">Las series faltantes solo se informan: no cambian de estado.</p>

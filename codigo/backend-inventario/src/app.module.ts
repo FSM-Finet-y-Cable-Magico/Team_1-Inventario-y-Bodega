@@ -28,6 +28,8 @@ import { TomasInventarioModule } from './tomas-inventario/tomas-inventario.modul
 import { ImportacionInventarioModule } from './importacion-inventario/importacion-inventario.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { TrabajadoresModule } from './trabajadores/trabajadores.module';
+import { EscaneoModule } from './escaneo/escaneo.module';
+import { SolicitudesDesarrolloModule } from './solicitudes-desarrollo/solicitudes-desarrollo.module';
 
 @Module({
   imports: [
@@ -74,6 +76,10 @@ import { TrabajadoresModule } from './trabajadores/trabajadores.module';
     TrabajadoresModule,
     // sc-120: importación masiva de inventario desde planilla
     ImportacionInventarioModule,
+    // Escaneo móvil de códigos de barras enlazado al escritorio
+    EscaneoModule,
+    // Solicitudes de desarrollo sincronizadas con Shortcut
+    SolicitudesDesarrolloModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

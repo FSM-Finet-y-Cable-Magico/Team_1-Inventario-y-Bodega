@@ -800,3 +800,151 @@ export async function devolverConsumibleTrabajador(
 		data
 	);
 }
+
+// Producción 2026-12 · reportes de gestión (compras y gasto, terreno, bajas, consumo valorizado)
+export type TipoReporteGestion = 'compras' | 'terreno' | 'bajas' | 'consumo-valorizado';
+
+function queryGestion(params: Record<string, string | number | undefined>): string {
+	const qs = new URLSearchParams();
+	for (const [k, v] of Object.entries(params)) {
+		if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+	}
+	const q = qs.toString();
+	return q ? `?${q}` : '';
+}
+
+export function getReporteGestion<T = any>(
+	tipo: TipoReporteGestion,
+	params: Record<string, string | number | undefined> = {}
+): Promise<T> {
+	return api.get<T>(`/reportes/gestion/${tipo}${queryGestion(params)}`);
+}
+
+export function descargarReporteGestion(
+	tipo: TipoReporteGestion,
+	formato: 'excel' | 'pdf',
+	params: Record<string, string | number | undefined> = {}
+): Promise<void> {
+	const ext = formato === 'excel' ? 'xlsx' : 'pdf';
+	return api.download(`/reportes/gestion/${tipo}/${formato}${queryGestion(params)}`, `reporte-${tipo}.${ext}`, 30000);
+}
+
+// Escaneo móvil de códigos de barras enlazado al formulario abierto en el escritorio
+export interface SesionEscaneo {
+	id_sesion: string;
+	contexto: 'unidad' | 'recepcion';
+	etiqueta: string;
+	campos: ('serie' | 'mac')[];
+	lecturas: number;
+	creada: string;
+	vence: string;
+}
+export interface LecturaEscaneo {
+	n: number;
+	campo: 'serie' | 'mac';
+	valor: string;
+	formato: string | null;
+	fecha: string;
+}
+
+export function abrirSesionEscaneo(data: {
+	contexto: 'unidad' | 'recepcion';
+	etiqueta: string;
+	campos?: ('serie' | 'mac')[];
+}) {
+	return api.post<SesionEscaneo>('/escaneo/sesiones', data);
+}
+
+export function getSesionEscaneoActiva() {
+	return api.get<{ sesion: SesionEscaneo | null }>('/escaneo/sesiones/activa');
+}
+
+export function getLecturasEscaneo(id: string, desde: number) {
+	return api.get<SesionEscaneo & { nuevas: LecturaEscaneo[] }>(
+		`/escaneo/sesiones/${id}/lecturas?desde=${desde}`
+	);
+}
+
+export function enviarLecturaEscaneo(
+	id: string,
+	data: { valor: string; campo?: 'serie' | 'mac'; formato?: string }
+) {
+	return api.post<LecturaEscaneo & { etiqueta: string }>(`/escaneo/sesiones/${id}/lecturas`, data);
+}
+
+export function cerrarSesionEscaneo(id: string) {
+	return api.delete<{ ok: boolean }>(`/escaneo/sesiones/${id}`);
+}
+
+// Solicitudes de desarrollo (errores, cambios de reglas y funcionalidades) sincronizadas con Shortcut
+export interface CampoSolicitud {
+	clave: string;
+	etiqueta: string;
+	obligatorio: boolean;
+}
+export interface OpcionesSolicitud {
+	tipos: { clave: string; nombre: string; campos: CampoSolicitud[] }[];
+	urgencias: string[];
+	contacto_whatsapp?: string | null;
+}
+export interface SolicitudResumen {
+	id_solicitud: number;
+	tipo: string;
+	tipo_nombre: string;
+	titulo: string;
+	seccion: string | null;
+	urgencia: string;
+	estado: string;
+	autor_nombre: string;
+	autor_usuario: string | null;
+	shortcut_id: number | null;
+	fecha_creacion: string;
+	fecha_actualizacion: string;
+	comentarios: number;
+	es_mia: boolean;
+}
+export interface SolicitudDetalle {
+	id_solicitud: number;
+	tipo: string;
+	tipo_nombre: string;
+	titulo: string;
+	seccion: string | null;
+	urgencia: string;
+	estado: string;
+	autor_nombre: string;
+	autor_usuario: string | null;
+	es_mia: boolean;
+	campos: { etiqueta: string; valor: string }[];
+	contexto: Record<string, string> | null;
+	shortcut_id: number | null;
+	error_envio: string | null;
+	fecha_creacion: string;
+	fecha_actualizacion: string;
+	comentarios: { id_comentario: number; autor: string; origen: 'usuario' | 'equipo'; texto: string; fecha: string }[];
+}
+
+export function getOpcionesSolicitud() {
+	return api.get<OpcionesSolicitud>('/solicitudes-desarrollo/opciones');
+}
+export function getSolicitudes(mias = false) {
+	return api.get<SolicitudResumen[]>(`/solicitudes-desarrollo${mias ? '?mias=true' : ''}`);
+}
+export function getSolicitud(id: number) {
+	return api.get<SolicitudDetalle>(`/solicitudes-desarrollo/${id}`);
+}
+export function crearSolicitud(data: {
+	tipo: string;
+	titulo: string;
+	seccion?: string;
+	urgencia: string;
+	detalle: Record<string, string>;
+	contexto?: Record<string, string>;
+}) {
+	return api.post<SolicitudDetalle>('/solicitudes-desarrollo', data);
+}
+export function comentarSolicitud(id: number, texto: string) {
+	return api.post<SolicitudDetalle>(`/solicitudes-desarrollo/${id}/comentarios`, { texto });
+}
+export function reintentarSolicitud(id: number) {
+	return api.post<SolicitudDetalle>(`/solicitudes-desarrollo/${id}/reintentar`, {});
+}

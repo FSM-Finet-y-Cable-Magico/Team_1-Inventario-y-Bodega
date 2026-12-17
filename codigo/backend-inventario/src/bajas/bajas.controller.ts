@@ -6,6 +6,7 @@ import {
   Param,
   Query,
   UseGuards,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { BajasService } from './bajas.service';
@@ -39,18 +40,21 @@ export class BajasController {
   // CU-78 · Registrando baja definitiva de equipo
   @Post(':id/aprobar')
   @Roles('ADMIN')
-  aprobar(@Param('id') id: string, @CurrentUser() actor: ActorJwt) {
-    return this.bajasService.aprobar(+id, actor);
+  aprobar(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: ActorJwt,
+  ) {
+    return this.bajasService.aprobar(id, actor);
   }
 
   // CU-78 · Registrando baja definitiva de equipo
   @Post(':id/rechazar')
   @Roles('ADMIN')
   rechazar(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body('motivo_rechazo') motivoRechazo: string,
     @CurrentUser() actor: ActorJwt,
   ) {
-    return this.bajasService.rechazar(+id, motivoRechazo, actor);
+    return this.bajasService.rechazar(id, motivoRechazo, actor);
   }
 }

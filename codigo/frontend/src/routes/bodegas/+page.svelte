@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { getWarehouses, createWarehouse, deactivateWarehouse, getUsers } from '$lib/api/index';
 	import type { Bodega, Usuario } from '$lib/types';
-	import { currentUser } from '$lib/stores/auth';
+	import { currentUser, userRoles } from '$lib/stores/auth';
 	import SearchInput from '$lib/components/SearchInput.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Modal from '$lib/components/Modal.svelte';
@@ -12,6 +12,9 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { Plus, RotateCw, Pencil, Trash2 } from '@lucide/svelte';
+
+	// QA 2026-12: crear, editar y desactivar es solo de ADMIN (el backend también lo exige)
+	const esAdmin = $derived($userRoles.includes('ADMIN'));
 
 	let warehouses = $state<Bodega[]>([]);
 	let usuarios = $state<Usuario[]>([]);
@@ -90,24 +93,26 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+<div class="max-w-7xl mx-auto">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<h1 class="text-xl font-bold text-foreground">Bodegas</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
 			</Button>
-			<Button onclick={() => (showCreate = true)}>
-				<Plus class="h-4 w-4" />
-				Nueva bodega
-			</Button>
+			{#if esAdmin}
+				<Button onclick={() => (showCreate = true)}>
+					<Plus class="h-4 w-4" />
+					Nueva bodega
+				</Button>
+			{/if}
 		</div>
 	</div>
 
 	<!-- CU-44: filtro por estado o búsqueda por nombre -->
 	<div class="flex flex-wrap items-center gap-3 mb-4">
-		<div class="flex-1 max-w-xs">
+		<div class="flex-1 basis-full sm:basis-64 sm:max-w-sm">
 			<SearchInput bind:value={search} placeholder="Buscar por nombre..." />
 		</div>
 		<select bind:value={estadoFilter} aria-label="Filtrar por estado"
@@ -159,7 +164,7 @@
 							aria-label="Editar bodega">
 							<Pencil class="h-4 w-4" />
 						</button>
-						{#if wh.activa}
+						{#if esAdmin && wh.activa}
 							<button onclick={(e: Event) => { e.stopPropagation(); deletingWh = wh; }}
 								class="p-1.5 rounded-md hover:bg-red-50 text-muted hover:text-destructive transition-colors"
 								aria-label="Desactivar bodega">

@@ -146,3 +146,14 @@ Excepción 1, Excepción 3, motivo fuera de lista, aprobación y rechazo. Correr
 ```bash
 cd codigo/backend-inventario && npx jest src/bajas
 ```
+
+## Baja de un equipo que no está en bodega ni en revisión
+
+El backend solo acepta la baja desde `En bodega` o `En revisión`. Si el equipo está en otro
+estado, la ficha (`/unidades/[id]`) guía primero su vuelta:
+
+| Estado | Qué ofrece la ficha |
+|--------|---------------------|
+| `Asignado a técnico`, `Asignado a trabajador` | Devolver a bodega o enviar a revisión; al guardar se abre la baja |
+| `Instalado en cliente` | Ir a Devolución desde cliente (CU-71) |
+| `En préstamo externo` | Ir a Préstamos para registrar el retorno |

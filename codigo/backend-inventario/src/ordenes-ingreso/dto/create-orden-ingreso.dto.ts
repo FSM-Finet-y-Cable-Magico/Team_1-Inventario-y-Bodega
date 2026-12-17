@@ -26,6 +26,13 @@ export class ItemOrdenIngresoDto {
   @Min(0, { message: 'La garantía en días debe ser al menos 0' })
   @Max(3650, { message: 'La garantía en días no puede superar 3650' })
   garantia_dias: number;
+
+  // Valor unitario en pesos según el documento del proveedor; opcional
+  @IsOptional()
+  @IsInt({ message: 'El valor unitario debe ser un número entero en pesos' })
+  @Min(0, { message: 'El valor unitario no puede ser negativo' })
+  @Max(2000000000, { message: 'El valor unitario es demasiado alto' })
+  valor_unitario?: number | null;
 }
 
 export class CreateOrdenIngresoDto {

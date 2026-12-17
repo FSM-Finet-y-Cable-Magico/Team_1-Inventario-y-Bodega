@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { userRoles } from '$lib/stores/auth';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -10,6 +11,9 @@
 	import Badge from '$lib/components/Badge.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import { ArrowLeft, Save, Settings } from '@lucide/svelte';
+
+	// QA 2026-12: crear, editar y desactivar es solo de ADMIN (el backend también lo exige)
+	const esAdmin = $derived($userRoles.includes('ADMIN'));
 
 	let wh = $state<Bodega | null>(null);
 	// CU-45: cada fila trae cantidad, desglose por estado (serializados)
@@ -117,7 +121,7 @@
 	</button>
 
 	{#if loading}
-		<div class="bg-white rounded-lg border border-border p-6 animate-pulse space-y-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 animate-pulse space-y-4">
 			<div class="h-6 w-48 bg-surface-alt rounded"></div>
 			<div class="h-4 w-full bg-surface-alt rounded"></div>
 		</div>
@@ -131,7 +135,7 @@
 			<div class="bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-md p-4 text-sm mb-4">{success}</div>
 		{/if}
 
-		<div class="bg-white rounded-lg border border-border p-6 mb-6">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 mb-6">
 			<div class="flex items-center justify-between mb-4">
 				<div>
 					<h1 class="text-lg font-semibold text-foreground">{wh.nombre}</h1>
@@ -139,10 +143,12 @@
 				</div>
 				<div class="flex items-center gap-2">
 					<Badge variant={wh.activa ? 'success' : 'danger'}>{wh.activa ? 'Activa' : 'Inactiva'}</Badge>
-					<Button variant="secondary" size="sm" onclick={() => (showEdit = true)}>
-						<Save class="h-4 w-4" />
-						Editar
-					</Button>
+					{#if esAdmin}
+						<Button variant="secondary" size="sm" onclick={() => (showEdit = true)}>
+							<Save class="h-4 w-4" />
+							Editar
+						</Button>
+					{/if}
 				</div>
 			</div>
 		</div>

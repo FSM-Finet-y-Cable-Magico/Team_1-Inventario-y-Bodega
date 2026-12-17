@@ -81,14 +81,14 @@
 	);
 </script>
 
-<div class="max-w-6xl mx-auto">
+<div class="max-w-7xl mx-auto">
 	<button onclick={() => goto('/unidades')}
 		class="flex items-center gap-1.5 text-sm text-muted hover:text-foreground transition-colors mb-4">
 		<ArrowLeft class="h-4 w-4" />
 		Volver a unidades
 	</button>
 
-	<div class="flex items-center justify-between mb-6">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<h1 class="text-xl font-bold text-foreground">Equipos en revisión</h1>
 		<Button variant="secondary" onclick={load}>
 			<RotateCw class="h-4 w-4" />

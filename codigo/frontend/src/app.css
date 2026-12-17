@@ -10,7 +10,7 @@
 	--color-surface: #f8fafc;
 	--color-surface-alt: #f1f5f9;
 	--color-border: #e2e8f0;
-	--color-muted: #94a3b8;
+	--color-muted: #64748b;
 	--color-foreground: #0f172a;
 }
 
@@ -32,4 +32,93 @@ select optgroup,
 datalist option {
 	background-color: #ffffff;
 	color: var(--color-foreground);
+}
+
+/* Las series, MAC y correlativos no se cortan en varias líneas */
+td.font-mono {
+	white-space: nowrap;
+}
+
+td button {
+	white-space: nowrap;
+}
+
+/* Celular: cada fila de la tabla pasa a ser una tarjeta con "título: valor".
+   Las etiquetas las pone la acción tablasMovil (lib/tablas-movil.ts). */
+@media (max-width: 639px) {
+	main .overflow-x-auto > table,
+	main .overflow-x-auto > table > :is(tbody, tfoot),
+	main .overflow-x-auto > table > :is(tbody, tfoot) > tr {
+		display: block;
+		width: 100%;
+	}
+	main .overflow-x-auto > table > thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	main .overflow-x-auto > table > :is(tbody, tfoot) > tr {
+		padding: 0.625rem 1rem;
+	}
+	main .overflow-x-auto > table > :is(tbody, tfoot) > tr > td {
+		display: flow-root;
+		width: auto;
+		padding: 0.25rem 0 0.25rem 40%;
+		text-align: left;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	main .overflow-x-auto > table > :is(tbody, tfoot) > tr > td::before {
+		content: attr(data-etiqueta);
+		float: left;
+		width: 60%;
+		margin-left: -66.66%;
+		color: var(--color-muted);
+		font-family: 'Inter', system-ui, -apple-system, sans-serif;
+		font-size: 0.75rem;
+		font-weight: 500;
+		line-height: 1.25rem;
+	}
+	main .overflow-x-auto > table > :is(tbody, tfoot) > tr > td:is(:empty, [data-etiqueta='']:empty) {
+		display: none;
+	}
+	main .overflow-x-auto > table > :is(tbody, tfoot) > tr > td[colspan] {
+		padding-left: 0;
+	}
+	main .overflow-x-auto > table > :is(tbody, tfoot) > tr > td[colspan]::before {
+		content: none;
+	}
+
+	main .overflow-x-auto > table > :is(tbody, tfoot) > tr > td,
+	main .overflow-x-auto > table > :is(tbody, tfoot) > tr > td * {
+		max-width: none;
+	}
+	main .overflow-x-auto > table td > .flex {
+		flex-wrap: wrap;
+		justify-content: flex-start;
+	}
+
+	/* Filtros: reparten el ancho en vez de quedar cortos a la izquierda */
+	main .flex-wrap > :is(select, input:not([type='checkbox'], [type='radio'])) {
+		flex: 1 1 40%;
+		min-width: 0;
+	}
+
+	/* Con menos de 16px, iOS hace zoom al enfocar un campo */
+	input,
+	select,
+	textarea {
+		font-size: 16px !important;
+	}
+
+	/* Botones que son solo un ícono: área cómoda para el dedo */
+	button:has(> svg:only-child) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 2.5rem;
+		min-height: 2.5rem;
+	}
 }

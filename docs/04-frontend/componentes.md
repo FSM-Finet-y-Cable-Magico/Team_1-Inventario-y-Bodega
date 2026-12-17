@@ -134,3 +134,25 @@ Botón "Cerrar sesión" con `ConfirmDialog` → `apiLogout('manual')` + `authSto
 Si tu CU necesita un control de UI nuevo (input especial, dropdown, etc.), primero verifica que no
 exista algo parecido en estos componentes o en una página existente; reutiliza antes de crear.
 Si creas uno, colócalo en `lib/components/` siguiendo el patrón de props/snippets de los demás.
+
+## `EscanerCodigos`
+
+Botón que abre la cámara y lee los códigos de barra o QR de la etiqueta de un equipo. También
+acepta una foto. Usa `zxing-wasm` en el navegador: la imagen no sale del dispositivo y el `.wasm`
+lo sirve la propia app.
+
+- `onleido(valor, mac?)`: código elegido. Si devuelve un texto, se muestra como error.
+- `continuo`: no se cierra al elegir, para leer varios equipos seguidos.
+- `lib/etiquetas.ts` clasifica cada lectura: posible serie, MAC o código de producto (EAN/UPC).
+- La cámara en vivo solo funciona por HTTPS o `localhost`. Sin HTTPS queda la opción de foto.
+
+Se usa en Unidades (búsqueda y registro), Devolución desde cliente, Recepción de órdenes, Salidas
+y Toma de inventario.
+
+## Vista en celular
+
+- Menú: bajo 768 px es un panel que se abre desde el encabezado (`stores/menu.ts`).
+- Tablas: bajo 640 px cada fila se muestra como tarjeta. Basta con escribir
+  `<div class="overflow-x-auto"><table>` con `<thead>`: la acción `tablasMovil`
+  (`lib/tablas-movil.ts`, puesta en el layout) copia los títulos y `app.css` hace el resto.
+- "Hoy" se obtiene con `hoyEnChile()` (`lib/fechas.ts`), nunca con `toISOString()`.

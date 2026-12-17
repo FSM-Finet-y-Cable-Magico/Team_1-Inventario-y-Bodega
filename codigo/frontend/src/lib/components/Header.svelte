@@ -1,12 +1,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { currentUser } from '$lib/stores/auth';
+	import { menuMovil } from '$lib/stores/menu';
 	import { getMyDashboard, getNotificaciones, marcarNotificacionLeida, marcarTodasNotificacionesLeidas } from '$lib/api/index';
 	import type { NotificacionCampana } from '$lib/types';
-	import { Building2, Bell, Check, CheckCheck } from '@lucide/svelte';
+	import { Building2, Bell, Check, CheckCheck, Menu } from '@lucide/svelte';
 
 	let user = $state<{ nombre_completo: string; roles?: { nombre_rol: string }[]; empresa?: { id: number; nombre: string } | null } | null>(null);
 	currentUser.subscribe((u) => (user = u));
+
+	const NOMBRE_ROL: Record<string, string> = {
+		ADMIN: 'Administrador',
+		ADMIN_BODEGA: 'Bodega',
+		TECNICO_TERRENO: 'Técnico'
+	};
 
 	// CU-46: campana de notificaciones con las alertas de stock mínimo
 	type AlertaStock = {
@@ -123,15 +130,19 @@
 </script>
 
 <header class="h-14 bg-white border-b border-border flex items-center justify-between px-3 sm:px-6 gap-2 min-w-0">
-	<div class="flex items-center gap-2 text-sm text-muted min-w-0 truncate">
-		<Building2 class="h-4 w-4" />
+	<div class="flex items-center gap-2 text-sm text-muted min-w-0">
+		<button onclick={() => menuMovil.set(true)} aria-label="Abrir menú"
+			class="md:hidden p-1.5 rounded-md hover:bg-surface-alt text-foreground">
+			<Menu class="h-5 w-5" />
+		</button>
+		<Building2 class="h-4 w-4 shrink-0 hidden sm:block" />
 		<!-- CU-13/CU-16: contexto de la empresa del usuario autenticado -->
 		{#if user?.empresa}
-			<span class="font-medium text-foreground">{user.empresa.nombre}</span>
+			<span class="font-medium text-foreground truncate">{user.empresa.nombre}</span>
 		{/if}
 		{#if user?.roles?.length}
-			<span class="text-xs bg-surface-alt text-primary-light px-2 py-0.5 rounded font-medium">
-				{user.roles.map((r) => r.nombre_rol).join(', ')}
+			<span class="text-xs bg-surface-alt text-primary-light px-2 py-0.5 rounded font-medium whitespace-nowrap">
+				{user.roles.map((r) => NOMBRE_ROL[r.nombre_rol] ?? r.nombre_rol).join(', ')}
 			</span>
 		{/if}
 	</div>
@@ -154,7 +165,7 @@
 			{#if showNotificaciones}
 				<!-- cierre al hacer clic fuera del panel -->
 				<button class="fixed inset-0 z-10 cursor-default" onclick={() => (showNotificaciones = false)} aria-label="Cerrar notificaciones" tabindex={-1}></button>
-				<div class="absolute right-0 mt-2 w-80 bg-white border border-border rounded-lg shadow-lg z-20">
+				<div class="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] bg-white border border-border rounded-lg shadow-lg z-20">
 					<div class="px-4 py-3 border-b border-border">
 						<h3 class="text-sm font-semibold text-foreground">Notificaciones</h3>
 					</div>
@@ -226,6 +237,6 @@
 			{/if}
 		</div>
 
-		<span class="text-sm font-medium text-foreground">{user?.nombre_completo ?? 'Usuario'}</span>
+		<span class="hidden sm:inline text-sm font-medium text-foreground">{user?.nombre_completo ?? 'Usuario'}</span>
 	</div>
 </header>

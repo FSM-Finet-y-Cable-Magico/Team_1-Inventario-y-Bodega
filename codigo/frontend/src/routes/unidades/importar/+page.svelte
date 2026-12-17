@@ -292,15 +292,15 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
-		<div class="flex items-center gap-3">
+<div class="max-w-7xl mx-auto">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="ghost" size="sm" onclick={() => goto('/unidades')}>
 				<ArrowLeft class="h-4 w-4" />
 			</Button>
 			<h1 class="text-xl font-bold text-foreground">Importar inventario desde planilla</h1>
 		</div>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={() => descargar('xlsx')}>
 				<Download class="h-4 w-4" />
 				Plantilla Excel
@@ -437,12 +437,12 @@
 				diferencia con el stock actual. Las series que ya existen se omiten, así puede volver a subir la
 				planilla actualizada.
 			</p>
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-3">
 				<input
 					type="file"
 					accept=".xlsx,.csv"
 					onchange={elegirArchivo}
-					class="text-sm file:mr-3 file:px-3 file:py-1.5 file:rounded-md file:border file:border-border file:bg-white file:text-sm file:text-foreground"
+					class="w-full sm:w-auto text-sm file:mr-3 file:px-3 file:py-1.5 file:rounded-md file:border file:border-border file:bg-white file:text-sm file:text-foreground"
 				/>
 				<Button onclick={analizar} disabled={!archivo} loading={cargando && !analisis}>
 					<Upload class="h-4 w-4" />

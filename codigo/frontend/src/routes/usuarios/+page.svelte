@@ -24,6 +24,10 @@
 	// CU-05: fecha de creación en formato DD/MM/YYYY
 	function fmtFecha(fecha: string): string {
 		if (!fecha) return '-';
+		// Fecha sin hora (YYYY-MM-DD): se formatea tal cual. Con new Date() se leía como UTC
+		// y en Chile mostraba el día anterior (QA 2026-12).
+		const soloFecha = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha);
+		if (soloFecha) return `${soloFecha[3]}/${soloFecha[2]}/${soloFecha[1]}`;
 		return new Date(fecha).toLocaleDateString('en-GB', {
 			day: '2-digit', month: '2-digit', year: 'numeric',
 			timeZone: 'America/Santiago'
@@ -104,10 +108,10 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
+<div class="max-w-7xl mx-auto">
 	<div class="flex items-center justify-between mb-2">
 		<h1 class="text-xl font-bold text-foreground">Usuarios</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
@@ -124,7 +128,7 @@
 
 	<!-- CU-05: filtros por rol, estado o nombre (completo o de usuario) -->
 	<div class="flex flex-wrap items-center gap-3 mb-4">
-		<div class="flex-1 max-w-xs">
+		<div class="flex-1 basis-full sm:basis-64 sm:max-w-sm">
 			<SearchInput bind:value={search} placeholder="Buscar por nombre o usuario..." />
 		</div>
 		<select bind:value={filtroRol} aria-label="Filtrar por rol"
