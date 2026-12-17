@@ -48,6 +48,9 @@ export class SolicitudesDesarrolloController {
         campos: t.campos,
       })),
       urgencias: URGENCIAS,
+      // Contacto directo con el equipo de desarrollo (vacío = no se muestra)
+      contacto_whatsapp:
+        (process.env.SOLICITUDES_WHATSAPP ?? '').replace(/\D/g, '') || null,
     };
   }
 

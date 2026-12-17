@@ -6,6 +6,7 @@
 	import { getOpcionesSolicitud, crearSolicitud, type OpcionesSolicitud } from '$lib/api/index';
 	import Button from '$lib/components/Button.svelte';
 	import FormField from '$lib/components/FormField.svelte';
+	import ContactoWhatsapp from '$lib/components/ContactoWhatsapp.svelte';
 	import { ArrowLeft, Bug, Scale, Lightbulb } from '@lucide/svelte';
 
 	const SECCIONES = [
@@ -156,4 +157,6 @@
 			<Button type="submit" disabled={enviando || !tipoActual}>{enviando ? 'Enviando...' : 'Enviar solicitud'}</Button>
 		</div>
 	</form>
+
+	<ContactoWhatsapp compacto mensaje="Hola, le escribo desde el sistema de Inventario por una solicitud de desarrollo." />
 </div>

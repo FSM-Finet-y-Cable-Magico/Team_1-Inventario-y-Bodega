@@ -39,6 +39,8 @@
 		roles: RolNombre[];
 		// Solo en celular (p. ej. el escáner con la cámara)
 		soloMovil?: boolean;
+		// Acceso destacado, fijo al pie del menú (Solicitudes de desarrollo)
+		destacado?: boolean;
 	}
 
 	const navItems: NavItem[] = [
@@ -65,7 +67,7 @@
 		{ label: 'Auditoría', icon: ScrollText, path: '/auditoria', roles: ROLES_POR_RUTA['/auditoria'] },
 		{ label: 'Reportes', icon: BarChart3, path: '/reportes', roles: ROLES_POR_RUTA['/reportes'] },
 		// Solicitudes de desarrollo: errores, cambios de reglas y funcionalidades (Shortcut)
-		{ label: 'Solicitudes de desarrollo', icon: MessageSquarePlus, path: '/solicitudes', roles: ROLES_POR_RUTA['/solicitudes'] },
+		{ label: 'Solicitudes de desarrollo', icon: MessageSquarePlus, path: '/solicitudes', roles: ROLES_POR_RUTA['/solicitudes'], destacado: true },
 	];
 
 	// Menú angosto, solo en escritorio. En celular es un panel que se abre desde el encabezado
@@ -96,6 +98,9 @@
 			(item) => item.roles.some((r) => roles.includes(r)) && rutaDisponible(item.path, $featureFlags)
 		)
 	);
+
+	const itemsLista = $derived(visibleItems.filter((item) => !item.destacado));
+	const itemsDestacados = $derived(visibleItems.filter((item) => item.destacado));
 
 	function isActive(path: string) {
 		return $page.url.pathname.startsWith(path);
@@ -146,7 +151,7 @@
 	</div>
 
 	<nav class="flex-1 py-2 overflow-y-auto space-y-0.5 px-2">
-		{#each visibleItems as item}
+		{#each itemsLista as item}
 			<a
 				href={item.path}
 				title={collapsed ? item.label : undefined}
@@ -165,6 +170,26 @@
 			</a>
 		{/each}
 	</nav>
+
+	{#each itemsDestacados as item}
+		<div class="border-t border-border p-2">
+			<a
+				href={item.path}
+				title={collapsed ? item.label : undefined}
+				aria-current={isActive(item.path) ? 'page' : undefined}
+				class="flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm font-medium shadow-sm transition-colors
+					{collapsed ? 'justify-center px-0' : ''}
+					{isActive(item.path)
+					? 'border-accent bg-accent text-white hover:bg-accent-hover'
+					: 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-accent hover:bg-emerald-100'}"
+			>
+				<item.icon class="h-4 w-4 shrink-0" />
+				{#if !collapsed}
+					<span class="min-w-0 flex-1 leading-tight">{item.label}</span>
+				{/if}
+			</a>
+		</div>
+	{/each}
 
 	<div class="border-t border-border p-2">
 		<button

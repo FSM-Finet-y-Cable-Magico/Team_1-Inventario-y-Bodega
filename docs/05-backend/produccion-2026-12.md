@@ -46,5 +46,8 @@ crea como historia en Shortcut (epic "Solicitudes Inventario", team Inventario, 
   revisión cada 15 minutos y al abrir una solicitud (si pasó más de un minuto).
 - Los cambios de estado y respuestas nuevas generan un aviso en la campana (tabla `notificacion`).
 - El token (`SHORTCUT_API_TOKEN`) vive solo en el backend.
+- Contacto directo: `SOLICITUDES_WHATSAPP` (número con código de país) se entrega en `GET opciones` como
+  `contacto_whatsapp`; el frontend muestra el botón "Escribir por WhatsApp" en la lista, el formulario y el
+  detalle. Vacío = sin botón. El número no se guarda en el repositorio.
 
 BD global: `codigo/database/global/produccion-2026-12.sql`.

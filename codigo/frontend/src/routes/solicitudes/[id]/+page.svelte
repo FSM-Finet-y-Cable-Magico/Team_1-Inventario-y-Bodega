@@ -6,6 +6,7 @@
 	import { getSolicitud, comentarSolicitud, reintentarSolicitud, type SolicitudDetalle } from '$lib/api/index';
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
+	import ContactoWhatsapp from '$lib/components/ContactoWhatsapp.svelte';
 	import { ArrowLeft, Check, Send, RotateCw, AlertTriangle } from '@lucide/svelte';
 	import { varianteEstado, varianteTipo, fmtFechaHora, ESTADOS_FLUJO } from '$lib/solicitudes/estilos';
 
@@ -147,5 +148,10 @@
 				<Button type="submit" disabled={enviando || !comentario.trim()}><Send class="h-4 w-4" /> Enviar</Button>
 			</form>
 		</div>
+
+		<ContactoWhatsapp
+			compacto
+			mensaje={`Hola, le escribo desde el sistema de Inventario por la solicitud #${id}: ${s.titulo}`}
+		/>
 	{/if}
 </div>

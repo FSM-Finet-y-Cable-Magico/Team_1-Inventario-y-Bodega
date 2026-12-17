@@ -6,6 +6,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import ContactoWhatsapp from '$lib/components/ContactoWhatsapp.svelte';
 	import { Plus, MessageSquare, RotateCw } from '@lucide/svelte';
 	import { varianteEstado, varianteTipo, fmtFechaHora } from '$lib/solicitudes/estilos';
 
@@ -47,6 +48,8 @@
 			<Button onclick={() => goto('/solicitudes/nueva')}><Plus class="h-4 w-4" /> Nueva solicitud</Button>
 		</div>
 	</div>
+
+	<ContactoWhatsapp />
 
 	<div class="flex flex-wrap items-center gap-3">
 		<div class="inline-flex rounded-lg border border-border bg-white p-1">

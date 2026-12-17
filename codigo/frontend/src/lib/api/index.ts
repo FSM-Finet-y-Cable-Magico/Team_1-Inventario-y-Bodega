@@ -885,6 +885,7 @@ export interface CampoSolicitud {
 export interface OpcionesSolicitud {
 	tipos: { clave: string; nombre: string; campos: CampoSolicitud[] }[];
 	urgencias: string[];
+	contacto_whatsapp?: string | null;
 }
 export interface SolicitudResumen {
 	id_solicitud: number;
