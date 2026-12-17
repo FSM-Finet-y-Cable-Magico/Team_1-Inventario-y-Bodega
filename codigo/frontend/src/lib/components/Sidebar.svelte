@@ -19,7 +19,8 @@
 		ClipboardList,
 		ClipboardCheck,
 		Smartphone,
-		Contact
+		Contact,
+		ScanBarcode
 	} from '@lucide/svelte';
 	import { authStore, userRoles } from '$lib/stores/auth';
 	import { menuMovil } from '$lib/stores/menu';
@@ -35,9 +36,12 @@
 		icon: typeof Building2;
 		path: string;
 		roles: RolNombre[];
+		// Solo en celular (p. ej. el escáner con la cámara)
+		soloMovil?: boolean;
 	}
 
 	const navItems: NavItem[] = [
+		{ label: 'Escanear', icon: ScanBarcode, path: '/escanear', roles: ROLES_POR_RUTA['/escanear'], soloMovil: true },
 		{ label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard', roles: ROLES_POR_RUTA['/dashboard'] },
 		// CU-61: vista móvil del técnico (trabajos del día + inventario personal)
 		{ label: 'Mi jornada', icon: Smartphone, path: '/jornada', roles: ROLES_POR_RUTA['/jornada'] },
@@ -144,7 +148,7 @@
 				href={item.path}
 				title={collapsed ? item.label : undefined}
 				aria-current={isActive(item.path) ? 'page' : undefined}
-				class="flex items-center gap-3 px-3 py-2.5 md:py-2 rounded-md text-sm transition-colors"
+				class="items-center gap-3 px-3 py-2.5 md:py-2 rounded-md text-sm transition-colors {item.soloMovil ? 'flex md:hidden' : 'flex'}"
 				class:bg-surface-alt={isActive(item.path)}
 				class:text-accent={isActive(item.path)}
 				class:font-medium={isActive(item.path)}

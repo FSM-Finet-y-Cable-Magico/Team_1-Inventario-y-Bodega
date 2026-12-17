@@ -503,6 +503,14 @@
 		>
 			Stock
 		</button>
+		<!-- Producción 2026-12: compras y gasto, terreno, bajas y consumo valorizado -->
+		<button
+			type="button"
+			class="px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 rounded-md transition-colors text-accent"
+			onclick={() => goto('/reportes/gestion')}
+		>
+			Gestión y costos
+		</button>
 	</div>
 
 	{#if exportError}

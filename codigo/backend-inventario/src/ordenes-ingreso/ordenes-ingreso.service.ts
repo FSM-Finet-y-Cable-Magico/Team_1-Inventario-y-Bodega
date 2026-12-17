@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { OrdenIngreso } from './entities/orden-ingreso.entity';
+import { StockConsumible } from '../bodegas/entities/stock-consumible.entity';
 import { OrdenIngresoDetalle } from './entities/orden-ingreso-detalle.entity';
 import { Proveedor } from '../proveedores/entities/proveedor.entity';
 import { Bodega } from '../bodegas/entities/bodega.entity';
@@ -462,6 +463,43 @@ export class OrdenesIngresoService {
           'cantidad_recibida',
           cantidad,
         );
+        const detalle = porId.get(idDetalle)!;
+        // Producción 2026-12: registro de la recepción (reporte de compras y gasto)
+        await queryRunner.manager.query(
+          `INSERT INTO orden_ingreso_recepcion
+             (id_orden, id_detalle, id_empresa, id_tipo_equipo, cantidad, valor_unitario, fecha_recepcion, id_usuario)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            idOrden,
+            idDetalle,
+            orden.id_empresa_destino,
+            detalle.id_tipo_equipo,
+            cantidad,
+            detalle.valor_unitario ?? null,
+            dto.fecha_recepcion,
+            actor.id_usuario,
+          ],
+        );
+        // QA 2026-12: los consumibles recibidos no sumaban stock en la bodega de destino
+        if (!seriesPorDetalle.has(idDetalle)) {
+          const stockRepo = queryRunner.manager.getRepository(StockConsumible);
+          let stock = await stockRepo.findOne({
+            where: {
+              id_tipo_equipo: detalle.id_tipo_equipo,
+              id_bodega: orden.id_bodega_destino,
+            },
+          });
+          if (!stock) {
+            stock = stockRepo.create({
+              id_tipo_equipo: detalle.id_tipo_equipo,
+              id_bodega: orden.id_bodega_destino,
+              cantidad_disponible: 0,
+            });
+          }
+          stock.cantidad_disponible =
+            Number(stock.cantidad_disponible) + cantidad;
+          await stockRepo.save(stock);
+        }
       }
 
       // CU-55: cada NS se registra como una unidad nueva 'En bodega'
@@ -482,6 +520,8 @@ export class OrdenesIngresoService {
             fechaAdquisicion: fechaRecepcion,
             fechaVencGarantia: detalle.garantia_dias > 0 ? fechaVenc : null,
             proveedor: nombreProveedor,
+            valorUnitario: detalle.valor_unitario ?? null,
+            idOrdenIngreso: orden.id_orden,
           });
           const guardada = await queryRunner.manager.save(unidad);
           unidadesCreadas.push({

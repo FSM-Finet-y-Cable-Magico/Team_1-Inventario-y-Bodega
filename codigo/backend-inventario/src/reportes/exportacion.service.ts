@@ -1,14 +1,15 @@
-import { BadRequestException, Injectable, Logger, RequestTimeoutException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  RequestTimeoutException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Usuario } from '../usuarios/entities/usuario.entity';
 import { ReportesService } from './reportes.service';
-import {
-  ColumnaPdf,
-  construirPdfReporte,
-  fechaLegible,
-} from './pdf-reporte';
+import { ColumnaPdf, construirPdfReporte, fechaLegible } from './pdf-reporte';
 
 export const TIMEOUT_EXPORTACION_MS =
   Number(process.env.EXPORT_PDF_TIMEOUT_MS) > 0
@@ -97,7 +98,11 @@ const REPORTES: Record<
       { titulo: 'Unidad', campo: 'unidad_medida', peso: 0.8 },
       { titulo: 'Ingresada', campo: 'cantidad_ingresada' },
       { titulo: 'Entregada', campo: 'cantidad_entregada' },
-      { titulo: 'Usada en cierres', campo: 'cantidad_usada_en_cierres', peso: 1.1 },
+      {
+        titulo: 'Usada en cierres',
+        campo: 'cantidad_usada_en_cierres',
+        peso: 1.1,
+      },
       { titulo: 'Devuelta', campo: 'cantidad_devuelta' },
       { titulo: 'Diferencia', campo: 'diferencia' },
       { titulo: 'Indicador', campo: 'indicador', peso: 1.2 },
@@ -166,10 +171,20 @@ export class ExportacionService {
       filas,
     });
 
-    await this.auditarExportacion(actor, tipo, definicion.entidad, filtros, filas.length);
+    await this.auditarExportacion(
+      actor,
+      tipo,
+      definicion.entidad,
+      filtros,
+      filas.length,
+    );
 
     const marca = `${fecha.getFullYear()}${String(fecha.getMonth() + 1).padStart(2, '0')}${String(fecha.getDate()).padStart(2, '0')}`;
-    return { archivo, nombre: `reporte-${tipo}-${marca}.pdf`, filas: filas.length };
+    return {
+      archivo,
+      nombre: `reporte-${tipo}-${marca}.pdf`,
+      filas: filas.length,
+    };
   }
 
   // Apoyo de CU-93
@@ -274,7 +289,8 @@ export class ExportacionService {
           ...base,
           item: consumible.tipo_equipo,
           tipo_equipo: consumible.tipo_equipo,
-          cantidad: `${consumible.cantidad_disponible} ${consumible.unidad_medida ?? ''}`.trim(),
+          cantidad:
+            `${consumible.cantidad_disponible} ${consumible.unidad_medida ?? ''}`.trim(),
           fecha_asignacion: null,
           dias_transcurridos: null,
         });
@@ -294,10 +310,13 @@ export class ExportacionService {
     filtros: Record<string, any>,
   ): { etiqueta: string; valor: string }[] {
     return Object.entries(filtros)
-      .filter(([, valor]) => valor !== undefined && valor !== null && valor !== '')
+      .filter(
+        ([, valor]) => valor !== undefined && valor !== null && valor !== '',
+      )
       .map(([clave, valor]) => ({
         etiqueta: ETIQUETAS_FILTRO[clave] ?? clave,
-        valor: clave === 'id_empresa' ? this.nombreEmpresa(valor) : String(valor),
+        valor:
+          clave === 'id_empresa' ? this.nombreEmpresa(valor) : String(valor),
       }));
   }
 

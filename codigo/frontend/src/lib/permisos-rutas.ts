@@ -21,7 +21,8 @@ export const ROLES_POR_RUTA: Record<string, RolNombre[]> = {
 	'/proveedores': ['ADMIN', 'ADMIN_BODEGA'],
 	'/ordenes-ingreso': ['ADMIN', 'ADMIN_BODEGA'],
 	'/auditoria': ['ADMIN'],
-	'/reportes': ['ADMIN', 'ADMIN_BODEGA']
+	'/reportes': ['ADMIN', 'ADMIN_BODEGA'],
+	'/escanear': ['ADMIN', 'ADMIN_BODEGA']
 };
 
 // Perfiles de la ruta (el prefijo más largo que calce); null = ruta sin restricción

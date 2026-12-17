@@ -8,6 +8,8 @@
 	import { userRoles } from '$lib/stores/auth';
 	import Button from '$lib/components/Button.svelte';
 	import EscanerCodigos from '$lib/components/EscanerCodigos.svelte';
+	import EscaneoMovil from '$lib/components/EscaneoMovil.svelte';
+	import type { LecturaEscaneo } from '$lib/api/index';
 	import Badge from '$lib/components/Badge.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import FormField from '$lib/components/FormField.svelte';
@@ -145,6 +147,22 @@
 	}
 
 	// Serie leída con el escáner: sube sola la cantidad recibida, sin pasar el pendiente
+	// Escaneo con el celular enlazado: la serie va al ítem cuyo campo se usó por última vez
+	// o, si no, al primer ítem con series pendientes.
+	const esEscritorio = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+	let detalleActivo = $state<number | null>(null);
+	function recibirLectura(l: LecturaEscaneo): string {
+		const conSeries = (orden?.detalles ?? []).filter((d) => d.requiere_serie_individual);
+		const faltan = (d: (typeof conSeries)[number]) => (series[d.id_detalle]?.length ?? 0) < pendiente(d);
+		const destino =
+			conSeries.find((d) => d.id_detalle === detalleActivo && faltan(d)) ?? conSeries.find(faltan);
+		if (!destino) return `Serie ${l.valor} no agregada: no quedan series pendientes.`;
+		const motivo = agregarEscaneada(destino, l.valor);
+		return motivo
+			? `Serie ${l.valor} no agregada: ${motivo}`
+			: `Serie ${l.valor} → ${destino.nombre_tipo_equipo ?? 'ítem'}`;
+	}
+
 	function agregarEscaneada(d: OrdenIngreso['detalles'][number], serie: string): string | void {
 		const id = d.id_detalle;
 		const cantidadAnterior = Number(cantidades[id] ?? 0);
@@ -386,6 +404,10 @@
 			<div class="bg-red-50 border border-red-200 text-destructive text-sm rounded-md px-3 py-2">{recepcionError}</div>
 		{/if}
 
+		{#if esEscritorio && showRecepcion}
+			<EscaneoMovil contexto="recepcion" etiqueta={`Recepción ${orden?.correlativo ?? ''}`.trim()} campos={['serie']} onlectura={recibirLectura} />
+		{/if}
+
 		<p class="text-sm text-muted">
 			Indique la cantidad recibida <strong>en esta instancia</strong> para cada ítem.
 			El máximo es la cantidad pendiente.
@@ -455,6 +477,7 @@
 
 							<div class="flex items-center gap-2">
 								<input type="text" bind:value={serieBorrador[d.id_detalle]} maxlength={30}
+									onfocus={() => (detalleActivo = d.id_detalle)}
 									placeholder="Ej: ABC-12345"
 									onkeydown={(e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); agregarSerie(d.id_detalle); } }}
 									class="flex-1 px-2 py-1.5 border border-border rounded-md text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary" />

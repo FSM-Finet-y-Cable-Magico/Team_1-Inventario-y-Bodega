@@ -52,7 +52,11 @@ describe('CU-93 — Exportando reporte a PDF', () => {
   it('genera el PDF con los filtros del reporte visible y nombra el archivo con la fecha', async () => {
     const { servicio, reportesService } = crearServicio({
       getStockReport: jest.fn().mockResolvedValue([
-        { bodega: 'Bodega Central', tipo_equipo: 'ONT Huawei', en_bodega: 12 },
+        {
+          bodega: 'Bodega Central',
+          tipo_equipo: 'ONT Huawei',
+          en_bodega: 12,
+        },
       ]),
     });
     const filtros = { id_empresa: 1, id_bodega: 4 };

@@ -108,8 +108,9 @@ export class BajasService {
   // Apoyo de CU-78
   private validarEstado(unidad: UnidadEquipo): void {
     if (!ESTADOS_QUE_PERMITEN_BAJA.includes(unidad.estado)) {
+      // Decisión 2026-12-17: se mantiene el mensaje del CU y se indica el paso previo
       throw new BadRequestException(
-        'Transición de estado no permitida para este equipo.',
+        `Transición de estado no permitida para este equipo. Está "${unidad.estado}": para darlo de baja, primero devuélvalo a bodega o envíelo a revisión.`,
       );
     }
   }

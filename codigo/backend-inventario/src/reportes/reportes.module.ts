@@ -12,6 +12,8 @@ import { ExcelExportService } from './excel-export.service';
 import { ReportesController } from './reportes.controller';
 import { ReportesService } from './reportes.service';
 import { ExportacionService } from './exportacion.service';
+import { ReportesGestionController } from './reportes-gestion.controller';
+import { ReportesGestionService } from './reportes-gestion.service';
 
 @Module({
   imports: [
@@ -27,7 +29,12 @@ import { ExportacionService } from './exportacion.service';
     AuditoriaModule,
     G3ClientModule,
   ],
-  controllers: [ReportesController],
-  providers: [ReportesService, ExcelExportService, ExportacionService],
+  controllers: [ReportesController, ReportesGestionController],
+  providers: [
+    ReportesService,
+    ExcelExportService,
+    ExportacionService,
+    ReportesGestionService,
+  ],
 })
 export class ReportesModule {}

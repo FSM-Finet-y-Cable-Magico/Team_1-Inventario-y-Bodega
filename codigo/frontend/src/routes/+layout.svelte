@@ -7,7 +7,7 @@
 	import Sidebar from '$lib/components/Sidebar.svelte';
 	import Header from '$lib/components/Header.svelte';
 	import { logout as apiLogout } from '$lib/api/index';
-	import { Clock } from '@lucide/svelte';
+	import { Clock, ScanBarcode } from '@lucide/svelte';
 	import { tablasMovil } from '$lib/tablas-movil';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import {
@@ -51,7 +51,7 @@
 		if (isLoginPage || !$authStore.token) return;
 		ultimaActividad = Date.now();
 		// CU-11: la actividad considerada es clic, desplazamiento y teclado
-		const eventos = ['click', 'keydown', 'scroll', 'wheel', 'touchstart'];
+		const eventos = ['click', 'keydown', 'scroll', 'wheel', 'touchstart', 'actividad-usuario'];
 		eventos.forEach((e) => window.addEventListener(e, marcarActividad, true));
 		const timer = setInterval(() => {
 			const inactivo = Date.now() - ultimaActividad;
@@ -110,6 +110,11 @@
 
 	// QA 2026-12: sección sin permiso para el perfil (entrada por URL)
 	const sinPermiso = $derived(!puedeEntrar($page.url.pathname, $userRoles));
+
+	// Botón flotante del escáner en celulares (perfiles que registran equipos)
+	const mostrarBotonEscanear = $derived(
+		puedeEntrar('/escanear', $userRoles) && !$page.url.pathname.startsWith('/escanear')
+	);
 </script>
 
 {#if isLoginPage}
@@ -119,7 +124,7 @@
 		<Sidebar />
 		<div class="flex-1 min-w-0 flex flex-col overflow-hidden">
 			<Header />
-			<main use:tablasMovil class="flex-1 overflow-y-auto p-3 sm:p-6">
+			<main use:tablasMovil class="flex-1 overflow-y-auto p-3 pb-24 sm:p-6 md:pb-6">
 				{#if sinPermiso}
 					<div class="bg-white rounded-lg border border-border">
 						<EmptyState
@@ -145,6 +150,14 @@
 			</main>
 		</div>
 	</div>
+
+	{#if mostrarBotonEscanear}
+		<a href="/escanear" aria-label="Escanear código de barras"
+			class="md:hidden fixed bottom-5 right-5 z-20 flex items-center gap-2 rounded-full bg-accent px-5 py-3.5 text-base font-medium text-white shadow-lg active:bg-accent-hover"
+			style="margin-bottom: env(safe-area-inset-bottom)">
+			<ScanBarcode class="h-5 w-5" /> Escanear
+		</a>
+	{/if}
 
 	<!-- CU-11: aviso previo de cierre de sesión por inactividad -->
 	{#if showIdleWarning}

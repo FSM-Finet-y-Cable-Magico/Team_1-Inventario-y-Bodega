@@ -41,7 +41,12 @@ describe('construirPdfReporte (CU-93)', () => {
   });
 
   it('los offsets del xref apuntan al inicio real de cada objeto', () => {
-    const inicio = Number(pdf.slice(pdf.lastIndexOf('startxref') + 9).trim().split('\n')[0]);
+    const inicio = Number(
+      pdf
+        .slice(pdf.lastIndexOf('startxref') + 9)
+        .trim()
+        .split('\n')[0],
+    );
     expect(pdf.slice(inicio, inicio + 4)).toBe('xref');
 
     const tabla = pdf.slice(inicio).split('\n').slice(2);
@@ -82,7 +87,9 @@ describe('construirPdfReporte (CU-93)', () => {
 
   it('un reporte sin filas igual genera el PDF, con el aviso en la tabla', () => {
     const vacio = pdfDePrueba([]);
-    expect(vacio).toContain('El reporte no tiene filas para los filtros aplicados.');
+    expect(vacio).toContain(
+      'El reporte no tiene filas para los filtros aplicados.',
+    );
     expect(vacio).toContain('0 fila\\(s\\)');
   });
 
@@ -101,7 +108,8 @@ describe('construirPdfReporte (CU-93)', () => {
   it('recorta el texto que no cabe en su columna y escapa los paréntesis', () => {
     const conTextoLargo = pdfDePrueba([
       {
-        bodega: 'Bodega (principal) con un nombre larguísimo que no cabe en la columna asignada',
+        bodega:
+          'Bodega (principal) con un nombre larguísimo que no cabe en la columna asignada',
         tipo_equipo: 'ONT',
         en_bodega: 1,
       },

@@ -800,3 +800,78 @@ export async function devolverConsumibleTrabajador(
 		data
 	);
 }
+
+// Producción 2026-12 · reportes de gestión (compras y gasto, terreno, bajas, consumo valorizado)
+export type TipoReporteGestion = 'compras' | 'terreno' | 'bajas' | 'consumo-valorizado';
+
+function queryGestion(params: Record<string, string | number | undefined>): string {
+	const qs = new URLSearchParams();
+	for (const [k, v] of Object.entries(params)) {
+		if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+	}
+	const q = qs.toString();
+	return q ? `?${q}` : '';
+}
+
+export function getReporteGestion<T = any>(
+	tipo: TipoReporteGestion,
+	params: Record<string, string | number | undefined> = {}
+): Promise<T> {
+	return api.get<T>(`/reportes/gestion/${tipo}${queryGestion(params)}`);
+}
+
+export function descargarReporteGestion(
+	tipo: TipoReporteGestion,
+	formato: 'excel' | 'pdf',
+	params: Record<string, string | number | undefined> = {}
+): Promise<void> {
+	const ext = formato === 'excel' ? 'xlsx' : 'pdf';
+	return api.download(`/reportes/gestion/${tipo}/${formato}${queryGestion(params)}`, `reporte-${tipo}.${ext}`, 30000);
+}
+
+// Escaneo móvil de códigos de barras enlazado al formulario abierto en el escritorio
+export interface SesionEscaneo {
+	id_sesion: string;
+	contexto: 'unidad' | 'recepcion';
+	etiqueta: string;
+	campos: ('serie' | 'mac')[];
+	lecturas: number;
+	creada: string;
+	vence: string;
+}
+export interface LecturaEscaneo {
+	n: number;
+	campo: 'serie' | 'mac';
+	valor: string;
+	formato: string | null;
+	fecha: string;
+}
+
+export function abrirSesionEscaneo(data: {
+	contexto: 'unidad' | 'recepcion';
+	etiqueta: string;
+	campos?: ('serie' | 'mac')[];
+}) {
+	return api.post<SesionEscaneo>('/escaneo/sesiones', data);
+}
+
+export function getSesionEscaneoActiva() {
+	return api.get<{ sesion: SesionEscaneo | null }>('/escaneo/sesiones/activa');
+}
+
+export function getLecturasEscaneo(id: string, desde: number) {
+	return api.get<SesionEscaneo & { nuevas: LecturaEscaneo[] }>(
+		`/escaneo/sesiones/${id}/lecturas?desde=${desde}`
+	);
+}
+
+export function enviarLecturaEscaneo(
+	id: string,
+	data: { valor: string; campo?: 'serie' | 'mac'; formato?: string }
+) {
+	return api.post<LecturaEscaneo & { etiqueta: string }>(`/escaneo/sesiones/${id}/lecturas`, data);
+}
+
+export function cerrarSesionEscaneo(id: string) {
+	return api.delete<{ ok: boolean }>(`/escaneo/sesiones/${id}`);
+}

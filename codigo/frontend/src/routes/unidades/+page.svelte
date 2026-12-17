@@ -14,6 +14,8 @@
 	import SearchInput from '$lib/components/SearchInput.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import EscaneoMovil from '$lib/components/EscaneoMovil.svelte';
+	import type { LecturaEscaneo } from '$lib/api/index';
 	import { Plus, RotateCw } from '@lucide/svelte';
 
 	let units = $state<UnidadEquipo[]>([]);
@@ -25,6 +27,12 @@
 	let estadoFilter = $state('');
 
 	let showCreate = $state(false);
+	// Escaneo con el celular enlazado: solo se ofrece en el escritorio
+	const esEscritorio = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+	function recibirLectura(l: LecturaEscaneo) {
+		if (l.campo === 'mac') createForm.mac_address = l.valor;
+		else createForm.numero_serie = l.valor;
+	}
 	// CU-28/CU-31: modal de detalle/edición de consumible
 	let consumableSeleccionado = $state<UnidadEquipo | null>(null);
 	let consumableForm = $state({ cantidad_disponible: 0, umbral_minimo: 0 });
@@ -336,6 +344,9 @@
 				</FormField>
 			</div>
 		{:else}
+			{#if esEscritorio && showCreate}
+				<EscaneoMovil contexto="unidad" etiqueta="Registrar unidad" campos={['serie', 'mac']} onlectura={recibirLectura} />
+			{/if}
 			<!-- CU-28/CU-32: el formato del NS lo valida el sistema
 			     (4-30 caracteres, solo A-Z, 0-9 y guión) -->
 			<!-- CU-28: el NS se asigna y valida al registrar la unidad física -->
