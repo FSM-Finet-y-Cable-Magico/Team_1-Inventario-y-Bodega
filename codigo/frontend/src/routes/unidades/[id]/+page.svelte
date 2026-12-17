@@ -10,7 +10,7 @@
 		getTrabajadores, asignarEquiposTrabajador, devolverEquipoTrabajador
 	} from '$lib/api/index';
 	import { featureFlags } from '$lib/stores/feature-flags';
-	import { userRoles } from '$lib/stores/auth';
+	import { userRoles, currentUser } from '$lib/stores/auth';
 	import type { UnidadEquipo, HistorialEstado, EstadoUnidad, Bodega, CierreReparacion, Trabajador } from '$lib/types';
 	import { MOTIVOS_BAJA } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
@@ -33,7 +33,7 @@
 	// CU-36: observación opcional (máx. 300) en todo cambio de estado;
 	// motivoPayload es la descripción obligatoria del diagnóstico "Otro" (CU-40);
 	// ubicacion_fisica es la ubicación opcional al ingresar/reingresar a bodega (CU-47)
-	let changeForm = $state({ estado_nuevo: '' as EstadoUnidad | '', diagnostico: '', motivoPayload: '', observacion: '', ubicacion_fisica: '', simularErrorHistorial: false });
+	let changeForm = $state({ estado_nuevo: '' as EstadoUnidad | '', diagnostico: '', motivoPayload: '', observacion: '', ubicacion_fisica: '', id_bodega: 0, simularErrorHistorial: false });
 	const isDev = import.meta.env.DEV;
 	const roles = $derived($userRoles);
 	const puedeEditarUnidad = $derived(roles.some((r) => ['ADMIN', 'ADMIN_BODEGA'].includes(r)));
@@ -239,12 +239,18 @@
 		'Dado de baja': []
 	};
 
-	// CU-35: se ofrecen todos los estados; el sistema valida la transición y
-	// rechaza las no permitidas con la Excepción 1 del caso de uso
-	const todosLosEstados = [
-		'En bodega', 'Asignado a técnico', 'Instalado en cliente',
-		'En revisión', 'En préstamo externo', 'Dado de baja'
-	];
+	// QA 2026-12: el modal ofrece solo las transiciones permitidas desde el estado
+	// actual. La baja va por "Registrar baja definitiva", la asignación a técnico por
+	// Salidas y la asignación a trabajador por su propio botón.
+	const FUERA_DE_CAMBIO_ESTADO = ['Dado de baja', 'Asignado a técnico', 'Asignado a trabajador'];
+	const estadosDisponibles = $derived(
+		(transiciones[unit?.estado ?? ''] ?? []).filter((e) => !FUERA_DE_CAMBIO_ESTADO.includes(e))
+	);
+	// El técnico solo cambia el estado de los equipos que tiene asignados (lo valida también el backend)
+	const puedeCambiarEstado = $derived(
+		puedeEditarUnidad ||
+			(unit?.estado === 'Asignado a técnico' && unit?.id_tecnico_asignado === $currentUser?.id_usuario)
+	);
 
 	async function load() {
 		loading = true;
@@ -430,6 +436,14 @@
 			const payload: Record<string, unknown> = {
 				nuevoEstado: changeForm.estado_nuevo
 			};
+			// QA 2026-12: al volver a bodega se indica a cuál (si no, el equipo quedaba sin bodega)
+			if (changeForm.estado_nuevo === 'En bodega') {
+				if (!changeForm.id_bodega) {
+					changeError = 'Debe seleccionar una bodega de destino para continuar.';
+					return;
+				}
+				payload.id_bodega = Number(changeForm.id_bodega);
+			}
 			// CU-36: observación opcional registrada en el historial
 			if (changeForm.observacion.trim()) payload.observacion = changeForm.observacion.trim();
 			// CU-47: ubicación física opcional al ingresar/reingresar a bodega
@@ -450,7 +464,7 @@
 			await changeUnitState(unit.id_unidad, payload);
 			showChangeState = false;
 			success = 'Estado actualizado correctamente';
-			changeForm = { estado_nuevo: '', diagnostico: '', motivoPayload: '', observacion: '', ubicacion_fisica: '', simularErrorHistorial: false };
+			changeForm = { estado_nuevo: '', diagnostico: '', motivoPayload: '', observacion: '', ubicacion_fisica: '', id_bodega: 0, simularErrorHistorial: false };
 			await load();
 		} catch (err: unknown) {
 			if (esAvisoGarantia(err)) {
@@ -753,7 +767,8 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 					</div>
 
 					<div class="mt-6 pt-4 border-t border-border flex flex-wrap items-center gap-3">
-						<!-- CU-35: el botón siempre está disponible; el sistema valida la transición -->
+						<!-- CU-35: disponible si hay transiciones que se hagan desde aquí -->
+						{#if puedeCambiarEstado && estadosDisponibles.length}
 						<Button onclick={() => {
 							changeForm.estado_nuevo = '';
 							showChangeState = true;
@@ -761,6 +776,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 							<RotateCw class="h-4 w-4" />
 							Cambiar estado
 						</Button>
+						{/if}
 					<!-- CU-78: baja definitiva; el sistema valida el estado (Excepción 1).
 					     Disponible también para el técnico de terreno, que genera una solicitud -->
 					{#if unit.estado !== 'Dado de baja'}
@@ -1140,14 +1156,13 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 				</div>
 			{/if}
 
-			<!-- CU-35: se listan todos los estados; el sistema bloquea las
-			     transiciones no permitidas según el ciclo de vida -->
+			<!-- CU-35: solo las transiciones permitidas desde el estado actual -->
 			<FormField label="Nuevo estado" name="nuevo_est" required
-				helper={`Transiciones permitidas desde "${unit.estado}": ${(transiciones[unit.estado] || []).join(', ') || 'ninguna (estado terminal)'}`}>
+				helper={estadosDisponibles.length ? 'La baja se registra con "Registrar baja definitiva" y la asignación a técnico desde Salidas.' : 'Desde este estado no hay cambios disponibles aquí.'}>
 				<select id="nuevo_est" required bind:value={changeForm.estado_nuevo}
 					class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
 					<option value="">Seleccionar...</option>
-					{#each todosLosEstados.filter((e) => e !== unit?.estado) as est}
+					{#each estadosDisponibles as est}
 						<option value={est}>{est}</option>
 					{/each}
 				</select>
@@ -1155,6 +1170,15 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 
 			<!-- CU-47: ubicación física opcional al ingresar/reingresar la unidad a bodega -->
 			{#if changeForm.estado_nuevo === 'En bodega'}
+				<FormField label="Bodega de destino" name="bod_cambio" required>
+					<select id="bod_cambio" required bind:value={changeForm.id_bodega}
+						class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
+						<option value={0} disabled>Seleccionar...</option>
+						{#each warehouses as wh}
+							<option value={wh.id_bodega}>{wh.nombre}</option>
+						{/each}
+					</select>
+				</FormField>
 				<FormField label="Ubicación física en bodega" name="ubi_cambio"
 					helper="Opcional, máximo 60 caracteres ({changeForm.ubicacion_fisica.length}/60)">
 					<input id="ubi_cambio" type="text" bind:value={changeForm.ubicacion_fisica} maxlength={60}

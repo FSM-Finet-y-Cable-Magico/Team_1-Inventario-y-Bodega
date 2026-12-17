@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Injectable,
   Logger,
   BadRequestException,
@@ -558,6 +559,9 @@ export class UnitsService {
     // CU-95: solo lo envía el endpoint de cambio de estado; los flujos que ya
     // mostraron el aviso (p. ej. la baja de CU-78) no lo pasan
     avisoGarantia?: { forzar: boolean },
+    // QA 2026-12: datos que solo llegan desde "Cambiar estado" (PATCH
+    // /unidades/:id/cambiar-estado). Si viene, se aplican las reglas del endpoint.
+    desdeCambioEstado?: { idBodegaDestino?: number },
   ) {
     // CU-36: la observación es opcional, con máximo 300 caracteres
     const observacion = motivoPayload?.trim() || undefined;
@@ -597,6 +601,47 @@ export class UnitsService {
       throw new BadRequestException(
         'Transición de estado no permitida para este equipo.',
       );
+    }
+
+    // QA 2026-12: reglas propias de "Cambiar estado"
+    let bodegaDestino: Bodega | null = null;
+    if (desdeCambioEstado) {
+      // La baja definitiva exige motivo y, para el técnico, aprobación (CU-78)
+      if (nuevoEstado === 'Dado de baja') {
+        throw new BadRequestException(
+          'Para dar de baja un equipo use la opción "Registrar baja definitiva".',
+        );
+      }
+      // La asignación a técnico exige indicar el técnico y registrar la salida (CU-56)
+      if (nuevoEstado === 'Asignado a técnico') {
+        throw new BadRequestException(
+          'Para asignar el equipo a un técnico registre una salida de bodega.',
+        );
+      }
+      // El técnico solo opera los equipos que tiene asignados
+      const roles: string[] = (actor as { roles?: string[] })?.roles ?? [];
+      const esSoloTecnico =
+        roles.includes('TECNICO_TERRENO') &&
+        !roles.includes('ADMIN') &&
+        !roles.includes('ADMIN_BODEGA');
+      if (
+        esSoloTecnico &&
+        (estadoOrigen !== 'Asignado a técnico' ||
+          unidad.idTecnicoAsignado !== actor.id_usuario)
+      ) {
+        throw new ForbiddenException(
+          'Solo puede cambiar el estado de los equipos que tiene asignados.',
+        );
+      }
+      // Volver a bodega exige indicar a qué bodega (si no, el equipo queda sin bodega)
+      if (nuevoEstado === 'En bodega') {
+        const destino = await this.validarDestinoOperativo(
+          desdeCambioEstado.idBodegaDestino,
+          ubicacionFisicaPayload,
+          idEmpresaActor,
+        );
+        bodegaDestino = destino.bodega;
+      }
     }
 
     // sc-119: la asignación a trabajador necesita el trabajador, así que va por
@@ -675,6 +720,9 @@ export class UnitsService {
     // CU-47: al ingresar/reingresar a bodega se registra la ubicación física indicada
     if (nuevoEstado === 'En bodega') {
       unidad.ubicacionFisica = ubicacionFisica;
+      if (bodegaDestino) unidad.id_bodega_actual = bodegaDestino.id_bodega;
+      // Al volver a bodega el equipo deja de estar a cargo del técnico
+      unidad.idTecnicoAsignado = null;
     }
 
     // sc-119: al salir de 'Asignado a trabajador' se libera el trabajador
@@ -704,11 +752,7 @@ export class UnitsService {
           unidad.estado = nuevoEstado;
           await queryRunner.manager.save(unidad);
 
-          const fechaChile = new Date(
-            new Date().toLocaleString('en-US', {
-              timeZone: 'America/Santiago',
-            }),
-          );
+          const fechaChile = new Date();
 
           // CU-36/CU-40: el historial registra la observación opcional y, al entrar a revisión
           let motivoHistorial = observacion ?? 'Cambio de estado ordinario';
@@ -958,9 +1002,7 @@ export class UnitsService {
       unidad.ubicacionFisica = ubicacionFisica;
       await queryRunner.manager.save(unidad);
 
-      const fechaChile = new Date(
-        new Date().toLocaleString('en-US', { timeZone: 'America/Santiago' }),
-      );
+      const fechaChile = new Date();
       const nuevoHistorial = this.historyRepository.create({
         id_unidad: unidad.id_unidad,
         id_usuario: actor.id_usuario,
@@ -1062,9 +1104,7 @@ export class UnitsService {
       });
       await queryRunner.manager.save(prestamo);
 
-      const fechaChile = new Date(
-        new Date().toLocaleString('en-US', { timeZone: 'America/Santiago' }),
-      );
+      const fechaChile = new Date();
       const nuevoHistorial = this.historyRepository.create({
         id_unidad: unidad.id_unidad,
         id_usuario: actor.id_usuario,
@@ -1187,9 +1227,7 @@ export class UnitsService {
       prestamo.resultado = dto.resultado;
       await queryRunner.manager.save(prestamo);
 
-      const fechaChile = new Date(
-        new Date().toLocaleString('en-US', { timeZone: 'America/Santiago' }),
-      );
+      const fechaChile = new Date();
       const nuevoHistorial = this.historyRepository.create({
         id_unidad: unidad.id_unidad,
         id_usuario: actor.id_usuario,
@@ -1335,9 +1373,7 @@ export class UnitsService {
         await queryRunner.manager.save(prestamo);
       }
 
-      const fechaChile = new Date(
-        new Date().toLocaleString('en-US', { timeZone: 'America/Santiago' }),
-      );
+      const fechaChile = new Date();
       const nuevoHistorial = this.historyRepository.create({
         id_unidad: unidad.id_unidad,
         id_usuario: actor.id_usuario,
@@ -1635,9 +1671,7 @@ export class UnitsService {
       unidad.id_bodega_actual = bodega.id_bodega;
       await queryRunner.manager.save(unidad);
 
-      const fechaChile = new Date(
-        new Date().toLocaleString('en-US', { timeZone: 'America/Santiago' }),
-      );
+      const fechaChile = new Date();
       const nuevoHistorial = this.historyRepository.create({
         id_unidad: unidad.id_unidad,
         id_usuario: actor.id_usuario,
@@ -1788,6 +1822,8 @@ export class UnitsService {
       bodega: bodega?.nombre ?? null,
       id_bodega_actual: unidad.id_bodega_actual ?? null,
       estado: unidad.estado,
+      // QA 2026-12: la ficha lo usa para ofrecer "Cambiar estado" solo al técnico asignado
+      id_tecnico_asignado: unidad.idTecnicoAsignado ?? null,
       proveedor: unidad.proveedor ?? null,
       fecha_adquisicion: unidad.fechaAdquisicion ?? null,
       fecha_venc_garantia: unidad.fechaVencGarantia ?? null,

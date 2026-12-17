@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { userRoles } from '$lib/stores/auth';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getCatalog, createCatalogItem, deleteCatalogItem, hardDeleteCatalogItem, downloadFichaTecnica } from '$lib/api/index';
@@ -11,6 +12,9 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { Plus, RotateCw, Pencil, Trash2, FileText, Ban } from '@lucide/svelte';
+
+	// QA 2026-12: crear, editar y desactivar es solo de ADMIN (el backend también lo exige)
+	const esAdmin = $derived($userRoles.includes('ADMIN'));
 
 	let items = $state<TipoEquipo[]>([]);
 	let loading = $state(true);
@@ -123,10 +127,12 @@
 				<RotateCw class="h-4 w-4" />
 				Actualizar
 			</Button>
-			<Button onclick={() => (showCreate = true)}>
-				<Plus class="h-4 w-4" />
-				Nuevo tipo
-			</Button>
+			{#if esAdmin}
+				<Button onclick={() => (showCreate = true)}>
+					<Plus class="h-4 w-4" />
+					Nuevo tipo
+				</Button>
+			{/if}
 		</div>
 	</div>
 
@@ -221,7 +227,7 @@
 											aria-label="Editar">
 											<Pencil class="h-4 w-4" />
 										</button>
-										{#if item.activo}
+										{#if esAdmin && item.activo}
 											<!-- CU-27: desactivación lógica, solo para tipos activos -->
 											<button onclick={() => (deletingItem = item)}
 												class="p-1.5 rounded-md hover:bg-amber-50 text-muted hover:text-amber-600 transition-colors"
@@ -230,11 +236,13 @@
 											</button>
 										{/if}
 										<!-- CU-27 Excepción 1: eliminación física -->
-										<button onclick={() => (hardDeletingItem = item)}
-											class="p-1.5 rounded-md hover:bg-red-50 text-muted hover:text-destructive transition-colors"
-											aria-label="Eliminar">
-											<Trash2 class="h-4 w-4" />
-										</button>
+										{#if esAdmin}
+											<button onclick={() => (hardDeletingItem = item)}
+												class="p-1.5 rounded-md hover:bg-red-50 text-muted hover:text-destructive transition-colors"
+												aria-label="Eliminar">
+												<Trash2 class="h-4 w-4" />
+											</button>
+										{/if}
 									</div>
 								</td>
 							</tr>

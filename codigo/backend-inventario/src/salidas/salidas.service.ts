@@ -246,9 +246,7 @@ export class SalidasService {
       estadoAnterior: 'En bodega',
       estadoNuevo: 'Asignado a técnico',
       motivo: `Salida de bodega a técnico. Salida #${salida.id_salida}.`,
-      fechaHora: new Date(
-        new Date().toLocaleString('en-US', { timeZone: 'America/Santiago' }),
-      ),
+      fechaHora: new Date(),
     });
     await manager.save(historial);
 

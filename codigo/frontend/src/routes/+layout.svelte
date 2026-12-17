@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
-	import { authStore } from '$lib/stores/auth';
+	import { authStore, userRoles } from '$lib/stores/auth';
+	import { puedeEntrar } from '$lib/permisos-rutas';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import Sidebar from '$lib/components/Sidebar.svelte';
@@ -105,6 +106,9 @@
 
 	// sc-118: módulo de la ruta actual (null = ruta sin flag)
 	const featureRuta = $derived(featureDeRuta($page.url.pathname));
+
+	// QA 2026-12: sección sin permiso para el perfil (entrada por URL)
+	const sinPermiso = $derived(!puedeEntrar($page.url.pathname, $userRoles));
 </script>
 
 {#if isLoginPage}
@@ -115,7 +119,15 @@
 		<div class="flex-1 min-w-0 flex flex-col overflow-hidden">
 			<Header />
 			<main class="flex-1 overflow-y-auto p-3 sm:p-6">
-				{#if featureRuta && $featureFlags === null}
+				{#if sinPermiso}
+					<div class="bg-white rounded-lg border border-border">
+						<EmptyState
+							message="Su perfil no tiene acceso a esta sección."
+							action={() => goto('/unidades')}
+							actionlabel="Ir a Unidades"
+						/>
+					</div>
+				{:else if featureRuta && $featureFlags === null}
 					<div class="bg-white rounded-lg border border-border p-8 text-center text-sm text-muted">Cargando...</div>
 				{:else if featureRuta && !$featureFlags?.[featureRuta]}
 					<!-- sc-118: módulo desactivado para la empresa del usuario -->

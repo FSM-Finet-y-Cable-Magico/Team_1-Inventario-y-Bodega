@@ -149,6 +149,7 @@ export type UbicacionExterna =
 	  };
 
 export interface UnidadEquipo {	id_unidad: number;
+	id_tecnico_asignado?: number | null;
 	id_tipo_equipo: number | null;
 	id_empresa: number | null;
 	numero_serie: string;

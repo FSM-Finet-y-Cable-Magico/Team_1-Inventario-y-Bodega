@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ROLES_POR_RUTA } from '$lib/permisos-rutas';
 	import {
 		LayoutDashboard,
 		Users,
@@ -36,27 +37,27 @@
 	}
 
 	const navItems: NavItem[] = [
-		{ label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard', roles: ['ADMIN'] },
+		{ label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard', roles: ROLES_POR_RUTA['/dashboard'] },
 		// CU-61: vista móvil del técnico (trabajos del día + inventario personal)
-		{ label: 'Mi jornada', icon: Smartphone, path: '/jornada', roles: ['TECNICO_TERRENO'] },
-		{ label: 'Usuarios', icon: Users, path: '/usuarios', roles: ['ADMIN'] },
-		{ label: 'Catálogo', icon: Package, path: '/catalogo', roles: ['ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Unidades', icon: Wrench, path: '/unidades', roles: ['ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
-		{ label: 'Bodegas', icon: Warehouse, path: '/bodegas', roles: ['ADMIN', 'ADMIN_BODEGA'] },
+		{ label: 'Mi jornada', icon: Smartphone, path: '/jornada', roles: ROLES_POR_RUTA['/jornada'] },
+		{ label: 'Usuarios', icon: Users, path: '/usuarios', roles: ROLES_POR_RUTA['/usuarios'] },
+		{ label: 'Catálogo', icon: Package, path: '/catalogo', roles: ROLES_POR_RUTA['/catalogo'] },
+		{ label: 'Unidades', icon: Wrench, path: '/unidades', roles: ROLES_POR_RUTA['/unidades'] },
+		{ label: 'Bodegas', icon: Warehouse, path: '/bodegas', roles: ROLES_POR_RUTA['/bodegas'] },
 		// CU-97: toma de inventario físico
-		{ label: 'Toma de inventario', icon: ClipboardCheck, path: '/tomas-inventario', roles: ['ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Salidas', icon: Truck, path: '/salidas', roles: ['ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
+		{ label: 'Toma de inventario', icon: ClipboardCheck, path: '/tomas-inventario', roles: ROLES_POR_RUTA['/tomas-inventario'] },
+		{ label: 'Salidas', icon: Truck, path: '/salidas', roles: ROLES_POR_RUTA['/salidas'] },
 		// sc-119: trabajadores de la empresa (flag 'trabajadores')
-		{ label: 'Trabajadores', icon: Contact, path: '/trabajadores', roles: ['ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Transferencias', icon: ArrowLeftRight, path: '/transferencias', roles: ['ADMIN'] },
+		{ label: 'Trabajadores', icon: Contact, path: '/trabajadores', roles: ROLES_POR_RUTA['/trabajadores'] },
+		{ label: 'Transferencias', icon: ArrowLeftRight, path: '/transferencias', roles: ROLES_POR_RUTA['/transferencias'] },
 		// CU-78: bandeja de solicitudes de baja definitiva
-		{ label: 'Bajas', icon: Ban, path: '/bajas', roles: ['ADMIN', 'ADMIN_BODEGA', 'TECNICO_TERRENO'] },
+		{ label: 'Bajas', icon: Ban, path: '/bajas', roles: ROLES_POR_RUTA['/bajas'] },
 		// CU-81: préstamos externos de equipos
-		{ label: 'Préstamos', icon: HandCoins, path: '/prestamos', roles: ['ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Proveedores', icon: Truck, path: '/proveedores', roles: ['ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Órdenes de ingreso', icon: ClipboardList, path: '/ordenes-ingreso', roles: ['ADMIN', 'ADMIN_BODEGA'] },
-		{ label: 'Auditoría', icon: ScrollText, path: '/auditoria', roles: ['ADMIN'] },
-		{ label: 'Reportes', icon: BarChart3, path: '/reportes', roles: ['ADMIN', 'ADMIN_BODEGA'] }
+		{ label: 'Préstamos', icon: HandCoins, path: '/prestamos', roles: ROLES_POR_RUTA['/prestamos'] },
+		{ label: 'Proveedores', icon: Truck, path: '/proveedores', roles: ROLES_POR_RUTA['/proveedores'] },
+		{ label: 'Órdenes de ingreso', icon: ClipboardList, path: '/ordenes-ingreso', roles: ROLES_POR_RUTA['/ordenes-ingreso'] },
+		{ label: 'Auditoría', icon: ScrollText, path: '/auditoria', roles: ROLES_POR_RUTA['/auditoria'] },
+		{ label: 'Reportes', icon: BarChart3, path: '/reportes', roles: ROLES_POR_RUTA['/reportes'] }
 	];
 
 	// En pantallas angostas (celular) el menú parte colapsado para no tapar el contenido

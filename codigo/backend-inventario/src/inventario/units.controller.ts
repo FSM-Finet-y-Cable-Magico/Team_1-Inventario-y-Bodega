@@ -164,6 +164,7 @@ export class UnitsController {
     @Body('simularErrorHistorial') simularErrorHistorial: boolean,
     @Body('ubicacion_fisica') ubicacionFisica: string,
     @Body('forzar_aviso_garantia') forzarAvisoGarantia: boolean,
+    @Body('id_bodega') idBodega: number,
     @CurrentUser() actor: any,
   ) {
     return this.unitsService.transicionarEstado(
@@ -178,6 +179,8 @@ export class UnitsController {
       undefined,
       // CU-95: aviso de garantía vigente (confirmación explícita para continuar)
       { forzar: forzarAvisoGarantia === true },
+      // QA 2026-12: reglas propias de "Cambiar estado" (bodega de destino, sin baja ni asignación)
+      { idBodegaDestino: idBodega ? Number(idBodega) : undefined },
     );
   }
 

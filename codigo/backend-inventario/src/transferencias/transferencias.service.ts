@@ -115,7 +115,10 @@ export class TransferenciasService {
         id_empresa_origen: idEmpresaOrigen,
         id_empresa_destino: dto.id_empresa_destino,
         id_usuario_registro: actor.id_usuario,
-        fecha_transferencia: new Date(),
+        // Fecha de Chile: new Date() en una columna date guardaba la fecha UTC (QA 2026-12)
+        fecha_transferencia: new Date().toLocaleDateString('en-CA', {
+          timeZone: 'America/Santiago',
+        }) as unknown as Date,
         observaciones: dto.observaciones ?? null,
       });
       const transferenciaGuardada = await queryRunner.manager.save(
