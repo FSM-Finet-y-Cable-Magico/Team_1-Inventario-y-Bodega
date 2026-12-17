@@ -29,6 +29,7 @@ import { ImportacionInventarioModule } from './importacion-inventario/importacio
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { TrabajadoresModule } from './trabajadores/trabajadores.module';
 import { EscaneoModule } from './escaneo/escaneo.module';
+import { SolicitudesDesarrolloModule } from './solicitudes-desarrollo/solicitudes-desarrollo.module';
 
 @Module({
   imports: [
@@ -77,6 +78,8 @@ import { EscaneoModule } from './escaneo/escaneo.module';
     ImportacionInventarioModule,
     // Escaneo móvil de códigos de barras enlazado al escritorio
     EscaneoModule,
+    // Solicitudes de desarrollo sincronizadas con Shortcut
+    SolicitudesDesarrolloModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

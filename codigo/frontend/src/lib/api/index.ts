@@ -875,3 +875,75 @@ export function enviarLecturaEscaneo(
 export function cerrarSesionEscaneo(id: string) {
 	return api.delete<{ ok: boolean }>(`/escaneo/sesiones/${id}`);
 }
+
+// Solicitudes de desarrollo (errores, cambios de reglas y funcionalidades) sincronizadas con Shortcut
+export interface CampoSolicitud {
+	clave: string;
+	etiqueta: string;
+	obligatorio: boolean;
+}
+export interface OpcionesSolicitud {
+	tipos: { clave: string; nombre: string; campos: CampoSolicitud[] }[];
+	urgencias: string[];
+}
+export interface SolicitudResumen {
+	id_solicitud: number;
+	tipo: string;
+	tipo_nombre: string;
+	titulo: string;
+	seccion: string | null;
+	urgencia: string;
+	estado: string;
+	autor_nombre: string;
+	autor_usuario: string | null;
+	shortcut_id: number | null;
+	fecha_creacion: string;
+	fecha_actualizacion: string;
+	comentarios: number;
+	es_mia: boolean;
+}
+export interface SolicitudDetalle {
+	id_solicitud: number;
+	tipo: string;
+	tipo_nombre: string;
+	titulo: string;
+	seccion: string | null;
+	urgencia: string;
+	estado: string;
+	autor_nombre: string;
+	autor_usuario: string | null;
+	es_mia: boolean;
+	campos: { etiqueta: string; valor: string }[];
+	contexto: Record<string, string> | null;
+	shortcut_id: number | null;
+	error_envio: string | null;
+	fecha_creacion: string;
+	fecha_actualizacion: string;
+	comentarios: { id_comentario: number; autor: string; origen: 'usuario' | 'equipo'; texto: string; fecha: string }[];
+}
+
+export function getOpcionesSolicitud() {
+	return api.get<OpcionesSolicitud>('/solicitudes-desarrollo/opciones');
+}
+export function getSolicitudes(mias = false) {
+	return api.get<SolicitudResumen[]>(`/solicitudes-desarrollo${mias ? '?mias=true' : ''}`);
+}
+export function getSolicitud(id: number) {
+	return api.get<SolicitudDetalle>(`/solicitudes-desarrollo/${id}`);
+}
+export function crearSolicitud(data: {
+	tipo: string;
+	titulo: string;
+	seccion?: string;
+	urgencia: string;
+	detalle: Record<string, string>;
+	contexto?: Record<string, string>;
+}) {
+	return api.post<SolicitudDetalle>('/solicitudes-desarrollo', data);
+}
+export function comentarSolicitud(id: number, texto: string) {
+	return api.post<SolicitudDetalle>(`/solicitudes-desarrollo/${id}/comentarios`, { texto });
+}
+export function reintentarSolicitud(id: number) {
+	return api.post<SolicitudDetalle>(`/solicitudes-desarrollo/${id}/reintentar`, {});
+}

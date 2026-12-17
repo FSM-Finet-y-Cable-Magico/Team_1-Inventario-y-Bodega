@@ -443,6 +443,8 @@ const SENTENCIAS = [
     id_solicitud        SERIAL PRIMARY KEY,
     id_empresa          INTEGER NOT NULL,
     id_usuario          INTEGER NOT NULL,
+    autor_nombre        VARCHAR(150) NOT NULL,
+    autor_usuario       VARCHAR(80),
     tipo                VARCHAR(30) NOT NULL,
     titulo              VARCHAR(120) NOT NULL,
     seccion             VARCHAR(60),
@@ -454,6 +456,7 @@ const SENTENCIAS = [
     shortcut_url        VARCHAR(300),
     shortcut_estado     VARCHAR(60),
     error_envio         VARCHAR(300),
+    ultima_sincronizacion TIMESTAMPTZ,
     fecha_creacion      TIMESTAMPTZ DEFAULT now(),
     fecha_actualizacion TIMESTAMPTZ DEFAULT now()
   )`,
@@ -462,7 +465,8 @@ const SENTENCIAS = [
   `CREATE TABLE IF NOT EXISTS solicitud_desarrollo_comentario (
     id_comentario  SERIAL PRIMARY KEY,
     id_solicitud   INTEGER NOT NULL REFERENCES solicitud_desarrollo (id_solicitud) ON DELETE CASCADE,
-    autor          VARCHAR(120) NOT NULL,
+    autor          VARCHAR(150) NOT NULL,
+    id_usuario     INTEGER,
     origen         VARCHAR(20) NOT NULL,
     texto          TEXT NOT NULL,
     shortcut_comment_id INTEGER,

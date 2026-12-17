@@ -20,7 +20,8 @@
 		ClipboardCheck,
 		Smartphone,
 		Contact,
-		ScanBarcode
+		ScanBarcode,
+		MessageSquarePlus
 	} from '@lucide/svelte';
 	import { authStore, userRoles } from '$lib/stores/auth';
 	import { menuMovil } from '$lib/stores/menu';
@@ -62,7 +63,9 @@
 		{ label: 'Proveedores', icon: Truck, path: '/proveedores', roles: ROLES_POR_RUTA['/proveedores'] },
 		{ label: 'Órdenes de ingreso', icon: ClipboardList, path: '/ordenes-ingreso', roles: ROLES_POR_RUTA['/ordenes-ingreso'] },
 		{ label: 'Auditoría', icon: ScrollText, path: '/auditoria', roles: ROLES_POR_RUTA['/auditoria'] },
-		{ label: 'Reportes', icon: BarChart3, path: '/reportes', roles: ROLES_POR_RUTA['/reportes'] }
+		{ label: 'Reportes', icon: BarChart3, path: '/reportes', roles: ROLES_POR_RUTA['/reportes'] },
+		// Solicitudes de desarrollo: errores, cambios de reglas y funcionalidades (Shortcut)
+		{ label: 'Solicitudes de desarrollo', icon: MessageSquarePlus, path: '/solicitudes', roles: ROLES_POR_RUTA['/solicitudes'] },
 	];
 
 	// Menú angosto, solo en escritorio. En celular es un panel que se abre desde el encabezado
