@@ -115,7 +115,7 @@
 	</button>
 
 	{#if loading}
-		<div class="bg-white rounded-lg border border-border p-6 animate-pulse space-y-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 animate-pulse space-y-4">
 			<div class="h-6 w-48 bg-surface-alt rounded"></div>
 			<div class="h-4 w-full bg-surface-alt rounded"></div>
 			<div class="h-4 w-3/4 bg-surface-alt rounded"></div>

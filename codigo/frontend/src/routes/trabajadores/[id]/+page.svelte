@@ -224,7 +224,7 @@
 	{#if loading && !trabajador}
 		<div class="p-8 text-center text-sm text-muted">Cargando...</div>
 	{:else if trabajador}
-		<div class="bg-white rounded-lg border border-border p-6 mb-6">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 mb-6">
 			<div class="flex items-start justify-between gap-4 mb-4">
 				<div>
 					<h1 class="text-xl font-bold text-foreground">{trabajador.nombre_completo}</h1>

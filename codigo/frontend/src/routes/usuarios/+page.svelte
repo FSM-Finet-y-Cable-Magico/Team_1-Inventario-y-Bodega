@@ -108,10 +108,10 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
+<div class="max-w-7xl mx-auto">
 	<div class="flex items-center justify-between mb-2">
 		<h1 class="text-xl font-bold text-foreground">Usuarios</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
@@ -128,7 +128,7 @@
 
 	<!-- CU-05: filtros por rol, estado o nombre (completo o de usuario) -->
 	<div class="flex flex-wrap items-center gap-3 mb-4">
-		<div class="flex-1 max-w-xs">
+		<div class="flex-1 basis-full sm:basis-64 sm:max-w-sm">
 			<SearchInput bind:value={search} placeholder="Buscar por nombre o usuario..." />
 		</div>
 		<select bind:value={filtroRol} aria-label="Filtrar por rol"

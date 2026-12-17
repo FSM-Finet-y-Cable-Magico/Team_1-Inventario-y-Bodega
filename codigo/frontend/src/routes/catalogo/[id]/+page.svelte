@@ -132,7 +132,7 @@
 	</button>
 
 	{#if loading}
-		<div class="bg-white rounded-lg border border-border p-6 animate-pulse space-y-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 animate-pulse space-y-4">
 			<div class="h-6 w-48 bg-surface-alt rounded"></div>
 			<div class="h-4 w-full bg-surface-alt rounded"></div>
 		</div>
@@ -170,7 +170,7 @@
 				</FormField>
 
 				<!-- CU-26: marca y modelo editables -->
-				<div class="grid grid-cols-2 gap-4">
+				<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 					<FormField label="Marca" name="mar" required helper="2-50 caracteres">
 						<input id="mar" type="text" required minlength={2} maxlength={50} bind:value={editForm.marca}
 							class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"

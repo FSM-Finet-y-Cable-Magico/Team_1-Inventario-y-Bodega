@@ -22,6 +22,7 @@
 		Contact
 	} from '@lucide/svelte';
 	import { authStore, userRoles } from '$lib/stores/auth';
+	import { menuMovil } from '$lib/stores/menu';
 	import { featureFlags, rutaDisponible } from '$lib/stores/feature-flags';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -60,8 +61,24 @@
 		{ label: 'Reportes', icon: BarChart3, path: '/reportes', roles: ROLES_POR_RUTA['/reportes'] }
 	];
 
-	// En pantallas angostas (celular) el menú parte colapsado para no tapar el contenido
-	let collapsed = $state(typeof window !== 'undefined' && window.innerWidth < 768);
+	// Menú angosto, solo en escritorio. En celular es un panel que se abre desde el encabezado
+	let angosto = $state(false);
+	let esMovil = $state(false);
+	const collapsed = $derived(angosto && !esMovil);
+
+	$effect(() => {
+		const consulta = window.matchMedia('(max-width: 767px)');
+		const actualizar = () => (esMovil = consulta.matches);
+		actualizar();
+		consulta.addEventListener('change', actualizar);
+		return () => consulta.removeEventListener('change', actualizar);
+	});
+
+	// Al cambiar de página se cierra el panel
+	$effect(() => {
+		$page.url.pathname;
+		menuMovil.set(false);
+	});
 
 	let roles: RolNombre[] = [];
 	userRoles.subscribe((r) => (roles = r));
@@ -88,10 +105,16 @@
 	}
 </script>
 
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') menuMovil.set(false); }} />
+
+{#if $menuMovil}
+	<button class="fixed inset-0 z-30 bg-black/40 md:hidden" onclick={() => menuMovil.set(false)} aria-label="Cerrar menú" tabindex={-1}></button>
+{/if}
+
 <aside
-	class="bg-white border-r border-border flex flex-col shrink-0 transition-all duration-200"
-	class:collapsed
-	style={collapsed ? 'width: 60px' : 'width: 240px'}
+	class="bg-white border-r border-border flex flex-col shrink-0 transition-all duration-200
+		fixed inset-y-0 left-0 z-40 w-[280px] md:static {collapsed ? 'md:w-[60px]' : 'md:w-[240px]'}
+		{$menuMovil ? 'shadow-xl' : 'invisible -translate-x-full md:visible md:translate-x-0'}"
 >
 	<div class="flex items-center h-14 px-4 border-b border-border">
 		{#if !collapsed}
@@ -103,9 +126,9 @@
 			<Building2 class="h-5 w-5 text-accent mx-auto" />
 		{/if}
 		<button
-			onclick={() => (collapsed = !collapsed)}
+			onclick={() => (esMovil ? menuMovil.set(false) : (angosto = !angosto))}
 			class="p-1 rounded-md hover:bg-surface-alt text-muted hover:text-foreground transition-colors shrink-0"
-			aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
+			aria-label={esMovil ? 'Cerrar menú' : collapsed ? 'Expandir menú' : 'Colapsar menú'}
 		>
 			{#if collapsed}
 				<PanelLeft class="h-4 w-4" />
@@ -119,9 +142,12 @@
 		{#each visibleItems as item}
 			<a
 				href={item.path}
-				class="flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors"
+				title={collapsed ? item.label : undefined}
+				aria-current={isActive(item.path) ? 'page' : undefined}
+				class="flex items-center gap-3 px-3 py-2.5 md:py-2 rounded-md text-sm transition-colors"
 				class:bg-surface-alt={isActive(item.path)}
 				class:text-accent={isActive(item.path)}
+				class:font-medium={isActive(item.path)}
 				class:text-foreground={!isActive(item.path)}
 				class:hover:bg-surface-alt={!isActive(item.path)}
 			>

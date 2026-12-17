@@ -115,7 +115,7 @@ export class UnitsService {
 
     if (filtros.buscar) {
       qb.andWhere(
-        '(unidad.serialNumber ILIKE :buscar OR unidad.modelo ILIKE :buscar OR tipoEquipo.nombre ILIKE :buscar)',
+        '(unidad.serialNumber ILIKE :buscar OR unidad.macAddress ILIKE :buscar OR unidad.modelo ILIKE :buscar OR tipoEquipo.nombre ILIKE :buscar)',
         { buscar: `%${filtros.buscar.trim()}%` },
       );
     }

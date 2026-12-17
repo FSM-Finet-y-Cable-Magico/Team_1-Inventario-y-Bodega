@@ -5,6 +5,7 @@
 	import { userRoles } from '$lib/stores/auth';
 	import type { Usuario, Bodega, TipoEquipo, SalidaResumen, InventarioTecnico, VerificacionSerie, ItemSalida } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
+	import EscanerCodigos from '$lib/components/EscanerCodigos.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import FormField from '$lib/components/FormField.svelte';
 	import { X } from '@lucide/svelte';
@@ -125,6 +126,23 @@
 		busquedaSerie = '';
 	}
 
+	// Series leídas con el escáner: solo se agregan si el equipo se puede entregar
+	async function agregarEscaneada(serie: string): Promise<string | void> {
+		const antes = seriesItems.length;
+		await agregarSerie(serie);
+		if (seriesItems.length === antes) {
+			const motivo = error;
+			error = '';
+			return motivo;
+		}
+		const { verificacion } = seriesItems[seriesItems.length - 1];
+		if (verificacion.disponible) return;
+		seriesItems = seriesItems.slice(0, -1);
+		return verificacion.existe
+			? `El equipo [${serie}] no está disponible en esta bodega. Estado actual: [${verificacion.estado}].`
+			: `Número de serie [${serie}] no encontrado.`;
+	}
+
 	// CU-59/CU-60: si cambia la bodega de origen, las selecciones y saldos pierden
 	// vigencia y se recargan los del nuevo origen
 	async function cambiarBodega() {
@@ -216,7 +234,7 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
+<div class="max-w-7xl mx-auto">
 	<div class="flex items-center justify-between mb-4">
 		<div>
 			<h1 class="text-lg font-semibold text-foreground">Salidas de bodega a técnico</h1>
@@ -225,7 +243,7 @@
 	</div>
 
 	{#if loading}
-		<div class="bg-white rounded-lg border border-border p-6 animate-pulse space-y-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 animate-pulse space-y-4">
 			<div class="h-6 w-48 bg-surface-alt rounded"></div>
 			<div class="h-4 w-full bg-surface-alt rounded"></div>
 		</div>
@@ -240,7 +258,7 @@
 		<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 			<div class="lg:col-span-2 space-y-6">
 				<!-- CU-57: formulario de salida -->
-				<div class="bg-white rounded-lg border border-border p-6">
+				<div class="bg-white rounded-lg border border-border p-4 sm:p-6">
 					<h2 class="text-base font-semibold text-foreground mb-4">Nueva salida</h2>
 
 					<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
@@ -274,6 +292,9 @@
 							<p class="text-xs text-muted mb-2">
 								{seriesDisponibles.length} de {equiposEnBodegaElegida.length} equipo(s) disponible(s) en esta bodega.
 							</p>
+							<div class="mb-2">
+								<EscanerCodigos continuo etiqueta="Escanear equipos" onleido={agregarEscaneada} />
+							</div>
 						{/if}
 						{#if form.id_bodega_origen && equiposEnBodegaElegida.length > 0}
 							<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
@@ -394,7 +415,7 @@
 				</div>
 
 				<!-- Listado de salidas registradas -->
-				<div class="bg-white rounded-lg border border-border p-6">
+				<div class="bg-white rounded-lg border border-border p-4 sm:p-6">
 					<h2 class="text-base font-semibold text-foreground mb-4">Salidas registradas</h2>
 					{#if salidas.length === 0}
 						<p class="text-sm text-muted">Sin salidas registradas</p>
@@ -428,7 +449,7 @@
 			</div>
 
 			<!-- CU-58: inventario personal del técnico (solo consulta) -->
-			<div class="bg-white rounded-lg border border-border p-6 h-fit">
+			<div class="bg-white rounded-lg border border-border p-4 sm:p-6 h-fit">
 				<h2 class="text-base font-semibold text-foreground mb-3">Inventario personal del técnico</h2>
 				{#if !inventario}
 					<p class="text-sm text-muted">Seleccione un técnico para ver su inventario.</p>

@@ -175,6 +175,10 @@ git pull origin main
 docker compose -f docker-compose.vps.yml up -d --build
 ```
 
+Si el backend usa la BDD global (`OMITIR_MIGRACIONES=true`), antes de actualizar hay que pedir a su
+administrador que ejecute los scripts nuevos de `database/global/`. El de esta versión es
+`valor-orden-ingreso.sql`: sin esa columna, las órdenes de ingreso responden error.
+
 ## Comandos útiles
 
 | Para | Comando (agregar `-f docker-compose.vps.yml`) |

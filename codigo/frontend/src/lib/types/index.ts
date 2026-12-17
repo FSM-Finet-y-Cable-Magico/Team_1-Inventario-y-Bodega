@@ -639,6 +639,8 @@ export interface OrdenIngresoDetalle {
 	cantidad_esperada: number;
 	garantia_dias: number;
 	cantidad_recibida: number;
+	// Pesos según el documento del proveedor; null si no se informó
+	valor_unitario: number | null;
 	nombre_tipo_equipo: string | null;
 	// CU-55: los ítems individualizables piden un número de serie por unidad recibida
 	requiere_serie_individual: boolean;
@@ -665,6 +667,7 @@ export interface ItemOrdenIngresoDto {
 	id_tipo_equipo: number;
 	cantidad_esperada: number;
 	garantia_dias: number;
+	valor_unitario?: number | null;
 }
 
 export interface CreateOrdenIngresoDto {

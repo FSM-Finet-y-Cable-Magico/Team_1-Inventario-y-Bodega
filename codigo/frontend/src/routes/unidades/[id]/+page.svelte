@@ -18,7 +18,7 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import FormField from '$lib/components/FormField.svelte';
 	import Badge from '$lib/components/Badge.svelte';
-	import { ArrowLeft, RotateCw, Pencil, Ban, ClipboardCheck, PackageCheck, Wrench, PackageOpen, Contact } from '@lucide/svelte';
+	import { ArrowLeft, RotateCw, Pencil, Ban, ClipboardCheck, PackageCheck, Wrench, PackageOpen, Contact, Warehouse } from '@lucide/svelte';
 
 	let unit = $state<UnidadEquipo | null>(null);
 	let history = $state<HistorialEstado[]>([]);
@@ -325,6 +325,33 @@
 		}
 	}
 
+	// La baja solo se aplica a equipos en bodega o en revisión. Si el equipo está en otro
+	// lugar (p. ej. con un técnico), primero se registra su vuelta y luego sigue la baja.
+	const ESTADOS_PARA_BAJA = ['En bodega', 'En revisión'];
+	let showVueltaAntesDeBaja = $state(false);
+	let continuarConBaja = $state(false);
+
+	function iniciarBaja() {
+		if (unit && !ESTADOS_PARA_BAJA.includes(unit.estado)) {
+			showVueltaAntesDeBaja = true;
+			return;
+		}
+		abrirBaja();
+	}
+
+	function volverYSeguirConBaja(estado: EstadoUnidad) {
+		showVueltaAntesDeBaja = false;
+		continuarConBaja = true;
+		changeError = '';
+		changeForm = { estado_nuevo: estado, diagnostico: '', motivoPayload: '', observacion: '', ubicacion_fisica: '', id_bodega: 0, simularErrorHistorial: false };
+		showChangeState = true;
+	}
+
+	function cerrarCambioEstado() {
+		showChangeState = false;
+		continuarConBaja = false;
+	}
+
 	function abrirBaja() {
 		bajaForm = { motivo: '', descripcion_otro: '' };
 		donacionForm = { nombre_institucion: '', rut_institucion: '', fecha_donacion: hoyISO, numero_resolucion: '' };
@@ -465,7 +492,10 @@
 			showChangeState = false;
 			success = 'Estado actualizado correctamente';
 			changeForm = { estado_nuevo: '', diagnostico: '', motivoPayload: '', observacion: '', ubicacion_fisica: '', id_bodega: 0, simularErrorHistorial: false };
+			const seguirConBaja = continuarConBaja;
+			continuarConBaja = false;
 			await load();
+			if (seguirConBaja) abrirBaja();
 		} catch (err: unknown) {
 			if (esAvisoGarantia(err)) {
 				avisoGarantia = { mensaje: err.message, continuar: () => handleChangeState(true) };
@@ -603,7 +633,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 
 </script>
 
-<div class="max-w-4xl mx-auto">
+<div class="max-w-6xl mx-auto">
 	<button onclick={() => goto('/unidades')}
 		class="flex items-center gap-1.5 text-sm text-muted hover:text-foreground transition-colors mb-4">
 		<ArrowLeft class="h-4 w-4" />
@@ -611,7 +641,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 	</button>
 
 	{#if loading}
-		<div class="bg-white rounded-lg border border-border p-6 animate-pulse space-y-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 animate-pulse space-y-4">
 			<div class="h-6 w-48 bg-surface-alt rounded"></div>
 			<div class="h-4 w-full bg-surface-alt rounded"></div>
 		</div>
@@ -627,7 +657,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 
 		<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 			<div class="lg:col-span-2 space-y-6">
-				<div class="bg-white rounded-lg border border-border p-6">
+				<div class="bg-white rounded-lg border border-border p-4 sm:p-6">
 					<div class="flex items-center justify-between mb-4">
 						<div>
 							<h1 class="text-lg font-semibold text-foreground">{unit.numero_serie}</h1>
@@ -639,7 +669,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 					</div>
 
 					<!-- CU-33: ficha de detalle completa de la unidad -->
-					<div class="grid grid-cols-2 gap-4 text-sm">
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
 						<div>
 							<span class="text-muted">Tipo de equipo:</span>
 							<p class="text-foreground font-medium">{unit.tipo_equipo?.nombre || '-'}</p>
@@ -780,7 +810,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 					<!-- CU-78: baja definitiva; el sistema valida el estado (Excepción 1).
 					     Disponible también para el técnico de terreno, que genera una solicitud -->
 					{#if unit.estado !== 'Dado de baja'}
-						<Button variant="destructive" onclick={abrirBaja}>
+						<Button variant="destructive" onclick={iniciarBaja}>
 							<Ban class="h-4 w-4" />
 							Registrar baja definitiva
 						</Button>
@@ -853,7 +883,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 					</div>
 				</div>
 
-				<div class="bg-white rounded-lg border border-border p-6">
+				<div class="bg-white rounded-lg border border-border p-4 sm:p-6">
 					<h2 class="text-base font-semibold text-foreground mb-4">Historial de estados</h2>
 					{#if history.length === 0}
 						<p class="text-sm text-muted">Sin cambios de estado registrados</p>
@@ -887,7 +917,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 				</div>
 				<!-- CU-69: cierres de trabajo de reparación en los que participó esta unidad -->
 				{#if cierresReparacion.length > 0}
-					<div class="bg-white rounded-lg border border-border p-6">
+					<div class="bg-white rounded-lg border border-border p-4 sm:p-6">
 						<h2 class="text-base font-semibold text-foreground mb-4">Cierres de reparación</h2>
 						<div class="space-y-4">
 							{#each cierresReparacion as cierre}
@@ -954,7 +984,7 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 				{/if}
 			</div>
 
-			<div class="bg-white rounded-lg border border-border p-6 h-fit">
+			<div class="bg-white rounded-lg border border-border p-4 sm:p-6 h-fit">
 				<h2 class="text-sm font-semibold text-foreground mb-3">Información adicional</h2>
 				<dl class="space-y-2 text-sm">
 					<div class="flex justify-between">
@@ -1140,7 +1170,43 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 	</form>
 </Modal>
 
-<Modal title="Cambiar estado" open={showChangeState} onclose={() => (showChangeState = false)}>
+<!-- Baja de un equipo que no está en bodega ni en revisión: primero se registra su vuelta -->
+<Modal title="Primero hay que recuperar el equipo" open={showVueltaAntesDeBaja} onclose={() => (showVueltaAntesDeBaja = false)}>
+	{#if unit}
+		<div class="space-y-4">
+			<p class="text-sm text-foreground">
+				El equipo está <strong>{unit.estado}</strong>. Para darlo de baja primero debe volver a bodega o pasar a revisión.
+			</p>
+			{#if unit.estado === 'En préstamo externo'}
+				<p class="text-sm text-muted">Registre el retorno del préstamo o de la reparación y después registre la baja.</p>
+				<div class="flex flex-col gap-2">
+					<Button onclick={() => goto('/prestamos')}>Ir a Préstamos</Button>
+				</div>
+			{:else if unit.estado === 'Instalado en cliente'}
+				<p class="text-sm text-muted">Registre la devolución desde el cliente: el equipo queda En revisión y ahí se puede dar de baja.</p>
+				<div class="flex flex-col gap-2">
+					<Button onclick={() => goto('/unidades/devolucion')}>Registrar devolución desde cliente</Button>
+				</div>
+			{:else if puedeCambiarEstado}
+				<p class="text-sm text-muted">Elija qué pasó con el equipo. Al guardar se abre la baja para continuar.</p>
+				<div class="flex flex-col gap-2">
+					<Button onclick={() => volverYSeguirConBaja('En bodega')}>
+						<Warehouse class="h-4 w-4" />
+						Devolver a bodega
+					</Button>
+					<Button variant="secondary" onclick={() => volverYSeguirConBaja('En revisión')}>
+						<ClipboardCheck class="h-4 w-4" />
+						Enviar a revisión
+					</Button>
+				</div>
+			{:else}
+				<p class="text-sm text-muted">Esto lo registra el técnico que tiene el equipo asignado o el encargado de bodega.</p>
+			{/if}
+		</div>
+	{/if}
+</Modal>
+
+<Modal title={continuarConBaja ? 'Paso 1 de 2: recuperar el equipo' : 'Cambiar estado'} open={showChangeState} onclose={cerrarCambioEstado}>
 	<form onsubmit={(e: Event) => { e.preventDefault(); handleChangeState(); }} class="space-y-4">
 		{#if changeError}
 			<div class="bg-red-50 border border-red-200 text-destructive text-sm rounded-md px-3 py-2">{changeError}</div>
@@ -1233,8 +1299,8 @@ async function handleRegistrarRetorno(forzarAvisoGarantia = false) {
 		{/if}
 
 		<div class="flex justify-end gap-3 pt-2">
-			<Button variant="secondary" onclick={() => (showChangeState = false)} type="button">Cancelar</Button>
-			<Button type="submit" loading={changing}>Cambiar estado</Button>
+			<Button variant="secondary" onclick={cerrarCambioEstado} type="button">Cancelar</Button>
+			<Button type="submit" loading={changing}>{continuarConBaja ? 'Guardar y seguir con la baja' : 'Cambiar estado'}</Button>
 		</div>
 	</form>
 </Modal>

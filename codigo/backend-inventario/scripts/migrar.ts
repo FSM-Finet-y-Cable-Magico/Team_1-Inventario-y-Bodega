@@ -201,6 +201,8 @@ CREATE TABLE IF NOT EXISTS orden_ingreso_detalle (
 `;
 
 const SENTENCIAS = [
+  // Valor unitario (pesos) de cada ítem de la orden de ingreso, opcional
+  `ALTER TABLE orden_ingreso_detalle ADD COLUMN IF NOT EXISTS valor_unitario integer CHECK (valor_unitario >= 0)`,
   // CU-24
   `ALTER TABLE tipo_equipo ADD COLUMN IF NOT EXISTS marca varchar(50)`,
   `ALTER TABLE tipo_equipo ADD COLUMN IF NOT EXISTS modelo varchar(50)`,

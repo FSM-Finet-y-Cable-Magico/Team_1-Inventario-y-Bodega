@@ -41,6 +41,7 @@ CU-52 solo emite `Pendiente de recepción`; las otras dos las escribirá CU-54.
 | `cantidad_esperada` | INTEGER NOT NULL | CHECK > 0 |
 | `garantia_dias` | INTEGER NOT NULL DEFAULT 0 | CHECK entre 0 y 3650 |
 | `cantidad_recibida` | INTEGER NOT NULL DEFAULT 0 | La actualizará CU-54 |
+| `valor_unitario` | INTEGER NULL | Pesos según el documento del proveedor, opcional. En la BDD global se agrega con `database/global/valor-orden-ingreso.sql` |
 
 Ambas tablas se crean con `CREATE TABLE IF NOT EXISTS` en `scripts/migrar.ts` y en
 `database/init.sql`.

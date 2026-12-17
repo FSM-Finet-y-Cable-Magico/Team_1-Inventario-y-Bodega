@@ -1,11 +1,14 @@
 <script lang="ts">
+	import { hoyEnChile } from '$lib/fechas';
 	import { featureFlags } from '$lib/stores/feature-flags';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
 	import { getUnits, getCatalog, createUnit, getWarehouses, ingresarConsumible, updateConsumible } from '$lib/api/index';
 	import { currentUser, userRoles } from '$lib/stores/auth';
 	import type { UnidadEquipo, TipoEquipo } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
+	import EscanerCodigos from '$lib/components/EscanerCodigos.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import FormField from '$lib/components/FormField.svelte';
 	import SearchInput from '$lib/components/SearchInput.svelte';
@@ -36,7 +39,7 @@
 	});
 	// CU-28/CU-31: los consumibles se ingresan por cantidad
 	let cantidadConsumible = $state(1);
-	const hoyISO = new Date().toISOString().slice(0, 10);
+	const hoyISO = hoyEnChile();
 	// CU-31: el tipo seleccionado determina si se pide NS o cantidad
 	const tipoSeleccionado = $derived(tipos.find((t) => t.id_tipo_equipo === createForm.id_tipo_equipo) ?? null);
 	const esConsumible = $derived(tipoSeleccionado?.requiereSerialNumber === false);
@@ -87,7 +90,10 @@
 		}
 	}
 
-	onMount(load);
+	// El dashboard enlaza con ?estado=... para abrir el listado ya filtrado
+	onMount(() => {
+		estadoFilter = $page.url.searchParams.get('estado') ?? '';
+	});
 
 	$effect(() => { search; estadoFilter; load(); });
 
@@ -161,10 +167,10 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+<div class="max-w-7xl mx-auto">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<h1 class="text-xl font-bold text-foreground">Unidades de Equipo</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
@@ -192,10 +198,11 @@
 		</div>
 	</div>
 
-	<div class="flex items-center gap-4 mb-4">
-		<div class="flex-1 max-w-xs">
-			<SearchInput bind:value={search} placeholder="Buscar por serie, modelo o tipo..." maxlength={30} />
+	<div class="flex flex-wrap items-center gap-2 sm:gap-3 mb-4">
+		<div class="flex-1 basis-full sm:basis-64 sm:max-w-sm">
+			<SearchInput bind:value={search} placeholder="Buscar por serie, MAC, modelo o tipo..." maxlength={30} />
 		</div>
+		<EscanerCodigos onleido={(valor) => { search = valor; }} />
 		<select bind:value={estadoFilter}
 			class="px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
 			<option value="">Todos los estados</option>
@@ -318,7 +325,7 @@
 
 		{#if esConsumible}
 			<!-- CU-28/CU-31: consumible → cantidad (entero > 0) y unidad de medida -->
-			<div class="grid grid-cols-2 gap-4">
+			<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 				<FormField label="Cantidad" name="cant" required helper="Número entero positivo mayor a cero">
 					<input id="cant" type="number" required min={1} bind:value={cantidadConsumible}
 						class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
@@ -334,11 +341,18 @@
 			<!-- CU-28: el NS se asigna y valida al registrar la unidad física -->
 			<FormField label="Número de serie" name="serie" required
 				helper="4-30 caracteres, solo mayúsculas (A-Z), números (0-9) y guión (-)">
+				<div class="flex gap-2">
 				<input id="serie" type="text" required
 					minlength={4} maxlength={30} pattern={"[A-Z0-9-]{4,30}"}
 					bind:value={createForm.numero_serie}
-					class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary font-mono"
+					class="flex-1 min-w-0 px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary font-mono"
 					placeholder="Ej: ONT-2024-0001" />
+				<!-- Si la etiqueta trae también la MAC, se completa sola -->
+				<EscanerCodigos onleido={(valor, mac) => {
+					createForm.numero_serie = valor;
+					if (mac && !createForm.mac_address) createForm.mac_address = mac;
+				}} />
+				</div>
 			</FormField>
 
 			<FormField label="Dirección MAC" name="mac" helper="Opcional, formato XX:XX:XX:XX:XX:XX">
@@ -353,7 +367,7 @@
 					placeholder="Ej: HG8245H" />
 			</FormField>
 
-			<div class="grid grid-cols-2 gap-4">
+			<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 				<FormField label="Proveedor" name="prov">
 					<input id="prov" type="text" bind:value={createForm.proveedor} maxlength={80}
 						class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
@@ -395,7 +409,7 @@
 				<div class="bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm rounded-md px-3 py-2">{consumableSuccess}</div>
 			{/if}
 
-			<div class="grid grid-cols-2 gap-4 text-sm">
+			<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
 				<div>
 					<span class="text-muted">Tipo de equipo</span>
 					<p class="text-foreground font-medium">{consumableSeleccionado.tipo_equipo?.nombre || '-'}</p>
@@ -406,7 +420,7 @@
 				</div>
 			</div>
 
-			<div class="grid grid-cols-2 gap-4">
+			<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 				<FormField label="Cantidad disponible" name="cons_cant" required helper="Número mayor o igual a cero">
 					<input id="cons_cant" type="number" required min={0}
 						bind:value={consumableForm.cantidad_disponible}

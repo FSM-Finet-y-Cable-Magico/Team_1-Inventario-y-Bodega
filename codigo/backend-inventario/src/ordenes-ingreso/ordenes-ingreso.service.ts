@@ -171,6 +171,7 @@ export class OrdenesIngresoService {
           cantidad_esperada: item.cantidad_esperada,
           garantia_dias: item.garantia_dias,
           cantidad_recibida: 0,
+          valor_unitario: item.valor_unitario ?? null,
         }),
       );
       await queryRunner.manager.save(detalles);

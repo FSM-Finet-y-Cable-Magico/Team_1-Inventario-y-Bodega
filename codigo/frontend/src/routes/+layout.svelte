@@ -8,6 +8,7 @@
 	import Header from '$lib/components/Header.svelte';
 	import { logout as apiLogout } from '$lib/api/index';
 	import { Clock } from '@lucide/svelte';
+	import { tablasMovil } from '$lib/tablas-movil';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import {
 		featureFlags,
@@ -118,7 +119,7 @@
 		<Sidebar />
 		<div class="flex-1 min-w-0 flex flex-col overflow-hidden">
 			<Header />
-			<main class="flex-1 overflow-y-auto p-3 sm:p-6">
+			<main use:tablasMovil class="flex-1 overflow-y-auto p-3 sm:p-6">
 				{#if sinPermiso}
 					<div class="bg-white rounded-lg border border-border">
 						<EmptyState

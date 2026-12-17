@@ -119,10 +119,10 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+<div class="max-w-7xl mx-auto">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<h1 class="text-xl font-bold text-foreground">Catálogo de Equipos</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
@@ -136,8 +136,8 @@
 		</div>
 	</div>
 
-	<div class="flex items-center gap-4 mb-4">
-		<div class="flex-1 max-w-xs">
+	<div class="flex flex-wrap items-center gap-2 sm:gap-3 mb-4">
+		<div class="flex-1 basis-full sm:basis-64 sm:max-w-sm">
 			<SearchInput bind:value={search} placeholder="Buscar por nombre, marca o modelo..." />
 		</div>
 		<select
@@ -277,7 +277,7 @@
 			</select>
 		</FormField>
 
-		<div class="grid grid-cols-2 gap-4">
+		<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 			<FormField label="Marca" name="mar" required helper="2-50 caracteres">
 				<input id="mar" type="text" required bind:value={createForm.marca}
 					minlength={2} maxlength={50}

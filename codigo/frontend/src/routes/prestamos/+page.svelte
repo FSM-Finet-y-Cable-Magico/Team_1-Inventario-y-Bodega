@@ -338,10 +338,10 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+<div class="max-w-7xl mx-auto">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<h1 class="text-xl font-bold text-foreground">Préstamos externos</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
@@ -564,7 +564,7 @@
 		<p class="text-sm text-muted">Cargando...</p>
 	{:else if detalle}
 		<div class="space-y-4">
-			<div class="grid grid-cols-2 gap-3 text-sm">
+			<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
 				<div><span class="text-muted">N° préstamo:</span> <span class="font-mono text-foreground">{detalle.correlativo}</span></div>
 				<div><span class="text-muted">Estado:</span> <span class="text-foreground">{estadoLabel[detalle.estado] ?? detalle.estado}</span></div>
 				<div><span class="text-muted">Receptor:</span> <span class="text-foreground">{detalle.nombre_receptor}</span></div>
@@ -608,7 +608,7 @@
 		{#if !retornoPrestamo}
 			<p class="text-sm text-muted">Cargando préstamo...</p>
 		{:else}
-			<div class="grid grid-cols-2 gap-3 text-sm">
+			<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
 				<div><span class="text-muted">N° préstamo:</span> <span class="font-mono text-foreground">{retornoPrestamo.correlativo}</span></div>
 				<div><span class="text-muted">Receptor:</span> <span class="text-foreground">{retornoPrestamo.nombre_receptor}</span></div>
 				<div><span class="text-muted">Fecha de salida:</span> <span class="text-foreground">{fmtFecha(retornoPrestamo.fecha_salida)}</span></div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fechaEnChile } from '$lib/fechas';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getCatalog, getUsers, getWarehouses, generarReporteGarantias, generarReporteMovimientos, generarReporteInventarioTecnicos, generarReporteConsumo, generarReporteEquiposInstalados, generarReporteProductividadTecnicos, exportarReportePdf, exportarReporteExcel } from '$lib/api/index';
@@ -29,8 +30,8 @@
 		const inicio = new Date();
 		inicio.setDate(fin.getDate() - 30);
 		return {
-			fecha_desde: inicio.toISOString().slice(0, 10),
-			fecha_hasta: fin.toISOString().slice(0, 10),
+			fecha_desde: fechaEnChile(inicio),
+			fecha_hasta: fechaEnChile(fin),
 		};
 	}
 
@@ -421,17 +422,17 @@
 </script>
 
 <div class="max-w-7xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<div>
 			<p class="text-sm font-medium text-accent">Reportes</p>
 			<h1 class="text-xl font-bold text-foreground">Reporte general</h1>
 		</div>
 	</div>
 
-	<div class="inline-flex rounded-lg border border-border bg-white p-1 mb-6">
+	<div class="flex w-fit max-w-full overflow-x-auto rounded-lg border border-border bg-white p-1 mb-6">
 		<button
 			type="button"
-			class="px-4 py-2 text-sm font-medium rounded-md transition-colors"
+			class="px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 rounded-md transition-colors"
 			class:bg-surface-alt={activeTab === 'movimientos'}
 			class:text-accent={activeTab === 'movimientos'}
 			class:text-muted={activeTab !== 'movimientos'}
@@ -441,7 +442,7 @@
 		</button>
 		<button
 			type="button"
-			class="px-4 py-2 text-sm font-medium rounded-md transition-colors"
+			class="px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 rounded-md transition-colors"
 			class:bg-surface-alt={activeTab === 'garantias'}
 			class:text-accent={activeTab === 'garantias'}
 			class:text-muted={activeTab !== 'garantias'}
@@ -451,7 +452,7 @@
 		</button>
 		<button
 			type="button"
-			class="px-4 py-2 text-sm font-medium rounded-md transition-colors"
+			class="px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 rounded-md transition-colors"
 			class:bg-surface-alt={activeTab === 'inventario-tecnicos'}
 			class:text-accent={activeTab === 'inventario-tecnicos'}
 			class:text-muted={activeTab !== 'inventario-tecnicos'}
@@ -461,7 +462,7 @@
 		</button>
 		<button
 			type="button"
-			class="px-4 py-2 text-sm font-medium rounded-md transition-colors"
+			class="px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 rounded-md transition-colors"
 			class:bg-surface-alt={activeTab === 'consumo'}
 			class:text-accent={activeTab === 'consumo'}
 			class:text-muted={activeTab !== 'consumo'}
@@ -471,7 +472,7 @@
 		</button>
 		<button
 			type="button"
-			class="px-4 py-2 text-sm font-medium rounded-md transition-colors"
+			class="px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 rounded-md transition-colors"
 			class:bg-surface-alt={activeTab === 'equipos-cliente'}
 			class:text-accent={activeTab === 'equipos-cliente'}
 			class:text-muted={activeTab !== 'equipos-cliente'}
@@ -482,7 +483,7 @@
 		{#if $userRoles.includes('ADMIN')}
 			<button
 				type="button"
-				class="px-4 py-2 text-sm font-medium rounded-md transition-colors"
+				class="px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 rounded-md transition-colors"
 				class:bg-surface-alt={activeTab === 'productividad'}
 				class:text-accent={activeTab === 'productividad'}
 				class:text-muted={activeTab !== 'productividad'}
@@ -497,7 +498,7 @@
 		<!-- CU-85: el reporte de stock es su propia página en /reportes/stock -->
 		<button
 			type="button"
-			class="px-4 py-2 text-sm font-medium rounded-md transition-colors text-muted"
+			class="px-4 py-2 text-sm font-medium whitespace-nowrap shrink-0 rounded-md transition-colors text-muted"
 			onclick={() => goto('/reportes/stock')}
 		>
 			Stock
@@ -512,9 +513,9 @@
 	{/if}
 
 	{#if activeTab === 'movimientos'}
-		<div class="flex items-center justify-between mb-6">
+		<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 			<div><h2 class="text-lg font-semibold text-foreground">Movimientos</h2></div>
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 				<Button variant="secondary" onclick={loadReport}><RotateCw class="h-4 w-4" />Actualizar</Button>
 				{#if filas.length > 0}
 					<Button variant="secondary" onclick={() => handleExportExcel('movimientos')} disabled={exporting}>
@@ -550,9 +551,9 @@
 			<div class="bg-white border border-border rounded-lg overflow-hidden shadow-sm"><div class="overflow-x-auto"><table class="min-w-full text-sm"><thead class="bg-surface-alt text-left text-muted"><tr><th class="px-4 py-3 font-medium">Fecha y hora</th><th class="px-4 py-3 font-medium">Movimiento</th><th class="px-4 py-3 font-medium">NS / consumible</th><th class="px-4 py-3 font-medium">Cantidad</th><th class="px-4 py-3 font-medium">Empresa</th><th class="px-4 py-3 font-medium">Bodega</th><th class="px-4 py-3 font-medium">Usuario</th><th class="px-4 py-3 font-medium">Referencia</th></tr></thead><tbody>{#each filas as fila}<tr class="border-t border-border hover:bg-surface-alt/50"><td class="px-4 py-3 whitespace-nowrap">{formatDate(fila.fecha)}</td><td class="px-4 py-3">{fila.tipo_movimiento}</td><td class="px-4 py-3">{fila.item ?? fila.tipo_equipo ?? '-'}</td><td class="px-4 py-3">{fila.cantidad}</td><td class="px-4 py-3">{fila.empresa ?? '-'}</td><td class="px-4 py-3">{fila.bodega ?? '-'}</td><td class="px-4 py-3">{fila.usuario ?? '-'}</td><td class="px-4 py-3">{fila.referencia_id ? `${fila.referencia_tipo ?? 'documento'} #${fila.referencia_id}` : '-'}</td></tr>{/each}</tbody></table></div></div>
 		{/if}
 	{:else if activeTab === 'garantias'}
-		<div class="flex items-center justify-between mb-6">
+		<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 			<div><h2 class="text-lg font-semibold text-foreground">Garantías</h2></div>
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 				<Button variant="secondary" onclick={loadGarantiaReport}><RotateCw class="h-4 w-4" />Actualizar</Button>
 				{#if filasGarantias.length > 0}
 					<Button variant="secondary" onclick={() => handleExportExcel('garantias')} disabled={exporting}>
@@ -649,9 +650,9 @@
 			</div>
 		{/if}
 	{:else if activeTab === 'inventario-tecnicos'}
-		<div class="flex items-center justify-between mb-6">
+		<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 			<div><h2 class="text-lg font-semibold text-foreground">Inventario de técnicos</h2></div>
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 				<Button variant="secondary" onclick={loadInventarioTecnicosReport}><RotateCw class="h-4 w-4" />Actualizar</Button>
 				{#if inventarioTecnicos.length > 0}
 					<Button variant="secondary" onclick={() => handleExportExcel('inventario-tecnicos')} disabled={exporting}>
@@ -716,9 +717,9 @@
 			</div>
 		{/if}
 	{:else if activeTab === 'consumo'}
-		<div class="flex items-center justify-between mb-6">
+		<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 			<div><h2 class="text-lg font-semibold text-foreground">Consumo de consumibles</h2></div>
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 				<Button variant="secondary" onclick={loadConsumoReport}><RotateCw class="h-4 w-4" />Actualizar</Button>
 				{#if filasConsumo.length > 0}
 					<Button variant="secondary" onclick={() => handleExportExcel('consumo')} disabled={exporting}>
@@ -777,9 +778,9 @@
 			</div>
 		{/if}
 	{:else if activeTab === 'equipos-cliente'}
-		<div class="flex items-center justify-between mb-6">
+		<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 			<div><h2 class="text-lg font-semibold text-foreground">Reporte de equipos instalados por cliente</h2></div>
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 				<Button variant="secondary" onclick={loadEquiposInstaladosReport}><RotateCw class="h-4 w-4" />Actualizar</Button>
 				{#if filasEquiposInstalados.length > 0}
 					<Button variant="secondary" onclick={() => handleExportExcel('equipos-cliente')} disabled={exporting}>
@@ -855,9 +856,9 @@
 			</div>
 		{/if}
 	{:else if activeTab === 'productividad'}
-		<div class="flex items-center justify-between mb-6">
+		<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 			<div><h2 class="text-lg font-semibold text-foreground">Reporte de productividad de técnicos</h2></div>
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 				<Button variant="secondary" onclick={loadProductividadReport}><RotateCw class="h-4 w-4" />Actualizar</Button>
 				{#if filasProductividad.length > 0}
 					<Button variant="secondary" onclick={() => handleExportExcel('productividad')} disabled={exporting}>

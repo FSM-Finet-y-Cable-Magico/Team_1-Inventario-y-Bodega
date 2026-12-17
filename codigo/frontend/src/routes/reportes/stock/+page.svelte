@@ -114,12 +114,12 @@
 		</div>
 	{/if}
 
-	<div class="flex items-center justify-between mb-6">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<div>
 			<p class="text-sm font-medium text-accent">Reportes</p>
 			<h1 class="text-xl font-bold text-foreground">Stock actual</h1>
 		</div>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={loadReport}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
