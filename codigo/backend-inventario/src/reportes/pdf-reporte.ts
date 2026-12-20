@@ -79,7 +79,11 @@ class Lienzo {
   }
 
   borde(x: number, y: number, ancho: number, alto: number) {
-    this.partes.push('0.6 0.6 0.6 RG', '0.5 w', `${x} ${y} ${ancho} ${alto} re S`);
+    this.partes.push(
+      '0.6 0.6 0.6 RG',
+      '0.5 w',
+      `${x} ${y} ${ancho} ${alto} re S`,
+    );
   }
 
   linea(x1: number, y1: number, x2: number, y2: number) {
@@ -129,7 +133,12 @@ function dibujarEncabezado(lienzo: Lienzo, reporte: ReportePdf) {
 
   lienzo.rectangulo(MARGEN, base, anchoUtil, ALTO_ENCABEZADO, 0.95);
   lienzo.borde(MARGEN, base, anchoUtil, ALTO_ENCABEZADO);
-  dibujarLogo(lienzo, MARGEN + 10, base + ALTO_ENCABEZADO - 40, reporte.empresa);
+  dibujarLogo(
+    lienzo,
+    MARGEN + 10,
+    base + ALTO_ENCABEZADO - 40,
+    reporte.empresa,
+  );
 
   const x = MARGEN + 50;
   let y = base + ALTO_ENCABEZADO - 20;

@@ -20,4 +20,8 @@ export class OrdenIngresoDetalle {
 
   @Column({ type: 'int', nullable: false, default: 0 })
   cantidad_recibida: number;
+
+  // Valor unitario del documento del proveedor, en pesos. Opcional (null = no informado)
+  @Column({ type: 'int', nullable: true })
+  valor_unitario: number | null;
 }

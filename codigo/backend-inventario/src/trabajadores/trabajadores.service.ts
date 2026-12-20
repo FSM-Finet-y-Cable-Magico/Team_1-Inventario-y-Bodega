@@ -37,10 +37,10 @@ export interface ActorTrabajadores {
 
 const MAX_EQUIPOS_POR_ASIGNACION = 50;
 
-function ahoraChile(): Date {
-  return new Date(
-    new Date().toLocaleString('en-US', { timeZone: 'America/Santiago' }),
-  );
+// Instante actual. La conversión a hora de Chile se hace al mostrar; convertirla
+// aquí la guardaba corrida 3 horas (QA 2026-12).
+function ahora(): Date {
+  return new Date();
 }
 
 function observacionOpcional(valor: unknown): string | null {
@@ -472,7 +472,7 @@ export class TrabajadoresService {
         });
       }
 
-      const fecha = ahoraChile();
+      const fecha = ahora();
       let motivo = `Asignado a trabajador de la empresa: ${trabajador.nombreCompleto} (${trabajador.rut}).`;
       if (observacion) motivo += ` Observación: ${observacion}`;
 
@@ -611,7 +611,7 @@ export class TrabajadoresService {
           estadoAnterior: ESTADO_ASIGNADO_TRABAJADOR,
           estadoNuevo: 'En bodega',
           motivo,
-          fechaHora: ahoraChile(),
+          fechaHora: ahora(),
         }),
       );
 

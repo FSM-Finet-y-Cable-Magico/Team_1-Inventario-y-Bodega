@@ -201,6 +201,8 @@ CREATE TABLE IF NOT EXISTS orden_ingreso_detalle (
 `;
 
 const SENTENCIAS = [
+  // Valor unitario (pesos) de cada ítem de la orden de ingreso, opcional
+  `ALTER TABLE orden_ingreso_detalle ADD COLUMN IF NOT EXISTS valor_unitario integer CHECK (valor_unitario >= 0)`,
   // CU-24
   `ALTER TABLE tipo_equipo ADD COLUMN IF NOT EXISTS marca varchar(50)`,
   `ALTER TABLE tipo_equipo ADD COLUMN IF NOT EXISTS modelo varchar(50)`,
@@ -419,6 +421,58 @@ const SENTENCIAS = [
     CONSTRAINT g8_usuario_acceso_modulo_id_usuario_fkey FOREIGN KEY (id_usuario) REFERENCES g8_usuario_gestion_accesos (id_usuario) ON DELETE NO ACTION ON UPDATE NO ACTION,
     CONSTRAINT g8_usuario_acceso_modulo_id_empresa_fkey FOREIGN KEY (id_empresa) REFERENCES empresa (id_empresa) ON DELETE NO ACTION ON UPDATE NO ACTION
   )`,
+  // Producción 2026-12 · valor de compra (pesos) heredado de la orden de ingreso al recibir
+  `ALTER TABLE unidad_equipo ADD COLUMN IF NOT EXISTS valor_unitario integer`,
+  `ALTER TABLE unidad_equipo ADD COLUMN IF NOT EXISTS id_orden_ingreso INTEGER`,
+  // Producción 2026-12 · cada recepción de una orden (alimenta el reporte de compras y gasto)
+  `CREATE TABLE IF NOT EXISTS orden_ingreso_recepcion (
+    id_recepcion     SERIAL PRIMARY KEY,
+    id_orden         INTEGER NOT NULL,
+    id_detalle       INTEGER NOT NULL,
+    id_empresa       INTEGER NOT NULL,
+    id_tipo_equipo   INTEGER NOT NULL,
+    cantidad         NUMERIC(10,2) NOT NULL,
+    valor_unitario   INTEGER,
+    fecha_recepcion  DATE NOT NULL,
+    id_usuario       INTEGER,
+    fecha_registro   TIMESTAMPTZ DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_oi_recepcion_empresa_fecha ON orden_ingreso_recepcion (id_empresa, fecha_recepcion)`,
+  // Producción 2026-12 · solicitudes de desarrollo sincronizadas con Shortcut
+  `CREATE TABLE IF NOT EXISTS solicitud_desarrollo (
+    id_solicitud        SERIAL PRIMARY KEY,
+    id_empresa          INTEGER NOT NULL,
+    id_usuario          INTEGER NOT NULL,
+    autor_nombre        VARCHAR(150) NOT NULL,
+    autor_usuario       VARCHAR(80),
+    tipo                VARCHAR(30) NOT NULL,
+    titulo              VARCHAR(120) NOT NULL,
+    seccion             VARCHAR(60),
+    urgencia            VARCHAR(20) NOT NULL,
+    detalle             JSONB NOT NULL,
+    contexto            JSONB,
+    estado              VARCHAR(30) NOT NULL DEFAULT 'Pendiente de envío',
+    shortcut_id         INTEGER,
+    shortcut_url        VARCHAR(300),
+    shortcut_estado     VARCHAR(60),
+    error_envio         VARCHAR(300),
+    ultima_sincronizacion TIMESTAMPTZ,
+    fecha_creacion      TIMESTAMPTZ DEFAULT now(),
+    fecha_actualizacion TIMESTAMPTZ DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_solicitud_desarrollo_empresa ON solicitud_desarrollo (id_empresa, fecha_creacion DESC)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_solicitud_desarrollo_shortcut ON solicitud_desarrollo (shortcut_id) WHERE shortcut_id IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS solicitud_desarrollo_comentario (
+    id_comentario  SERIAL PRIMARY KEY,
+    id_solicitud   INTEGER NOT NULL REFERENCES solicitud_desarrollo (id_solicitud) ON DELETE CASCADE,
+    autor          VARCHAR(150) NOT NULL,
+    id_usuario     INTEGER,
+    origen         VARCHAR(20) NOT NULL,
+    texto          TEXT NOT NULL,
+    shortcut_comment_id INTEGER,
+    fecha          TIMESTAMPTZ DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_solicitud_comentario_shortcut ON solicitud_desarrollo_comentario (shortcut_comment_id) WHERE shortcut_comment_id IS NOT NULL`,
 ];
 
 // CU-78/CU-80/CU-81: tablas de bajas, donaciones y detalle de préstamos externos.

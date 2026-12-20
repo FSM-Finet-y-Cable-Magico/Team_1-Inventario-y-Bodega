@@ -4,6 +4,7 @@
 	import { getEquipoParaDevolucion, registrarDevolucion, getWarehouses, esAvisoGarantia } from '$lib/api/index';
 	import type { EquipoDevolucion } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
+	import EscanerCodigos from '$lib/components/EscanerCodigos.svelte';
 	import FormField from '$lib/components/FormField.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { ArrowLeft, Search } from '@lucide/svelte';
@@ -139,9 +140,9 @@
 		<div class="bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-md p-4 text-sm mb-4">{success}</div>
 	{/if}
 
-	<div class="bg-white rounded-lg border border-border p-6 mb-4">
-		<form onsubmit={(e: Event) => { e.preventDefault(); buscar(); }} class="flex items-end gap-3">
-			<div class="flex-1">
+	<div class="bg-white rounded-lg border border-border p-4 sm:p-6 mb-4">
+		<form onsubmit={(e: Event) => { e.preventDefault(); buscar(); }} class="flex flex-wrap items-end gap-3">
+			<div class="flex-1 basis-56">
 				<FormField label="Número de serie (NS)" name="dev_ns" required>
 					<input id="dev_ns" type="text" bind:value={numeroSerie} maxlength={80}
 						class="w-full px-3 py-2 border border-border rounded-md text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary"
@@ -152,6 +153,7 @@
 				<Search class="h-4 w-4" />
 				Buscar
 			</Button>
+			<EscanerCodigos onleido={(valor) => { numeroSerie = valor; buscar(); }} />
 		</form>
 		{#if errorBusqueda}
 			<div class="bg-red-50 border border-red-200 text-destructive text-sm rounded-md px-3 py-2 mt-4">{errorBusqueda}</div>
@@ -159,7 +161,7 @@
 	</div>
 
 	{#if equipo}
-		<div class="bg-white rounded-lg border border-border p-6 mb-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 mb-4">
 			<h2 class="text-sm font-semibold text-foreground mb-4">Información del equipo</h2>
 
 			<!-- CU-73 Excepción 1: se indican los campos no registrados -->
@@ -219,7 +221,7 @@
 			{/if}
 		</div>
 
-		<div class="bg-white rounded-lg border border-border p-6">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6">
 			<h2 class="text-sm font-semibold text-foreground mb-4">Formulario de devolución</h2>
 			<form onsubmit={(e: Event) => { e.preventDefault(); solicitarConfirmacion(); }} class="space-y-4">
 				{#if formError}

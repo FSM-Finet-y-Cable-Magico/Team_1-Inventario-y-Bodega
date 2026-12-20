@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { userRoles } from '$lib/stores/auth';
+	import { userRoles, currentUser } from '$lib/stores/auth';
 	import { getDashboard, getMyDashboard, getAlertasActivas } from '$lib/api/index';
 	import type { AlertaActiva } from '$lib/types';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { onMount } from 'svelte';
-	import { Building2, Package, Warehouse, Boxes, Bell } from '@lucide/svelte';
+	import { Building2, Package, Warehouse, Boxes, Bell, TriangleAlert } from '@lucide/svelte';
 
 	let roles = $state<string[]>([]);
 	userRoles.subscribe((r) => (roles = r));
@@ -36,6 +36,21 @@
 			hour12: false, timeZone: 'America/Santiago'
 		}).replace(',', '');
 	}
+
+	// Colores por estado, los mismos de las etiquetas de Unidades
+	const COLOR_ESTADO: Record<string, string> = {
+		'En bodega': 'bg-slate-500',
+		'Asignado a técnico': 'bg-blue-500',
+		'Instalado en cliente': 'bg-emerald-500',
+		'En revisión': 'bg-amber-500',
+		'En préstamo externo': 'bg-sky-400',
+		'Dado de baja': 'bg-red-500',
+		'Asignado a trabajador': 'bg-indigo-500'
+	};
+
+	// Los listados son siempre de la empresa del usuario: en el consolidado, la otra
+	// empresa se muestra sin enlaces
+	const esEmpresaPropia = (nombre: string) => !consolidado || $currentUser?.empresa?.nombre === nombre;
 
 	let loading = $state(true);
 	let error = $state('');
@@ -86,18 +101,15 @@
 	});
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<h1 class="text-xl font-bold text-foreground mb-6">Dashboard</h1>
+<div class="max-w-7xl mx-auto">
+	<h1 class="text-2xl font-bold text-foreground mb-6">Dashboard</h1>
 
 	{#if loading}
-		<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-			{#each [1, 2] as _}
-				<div class="bg-white rounded-lg border border-border p-6 animate-pulse">
-					<div class="h-5 w-32 bg-surface-alt rounded mb-4"></div>
-					<div class="space-y-2">
-						<div class="h-4 w-full bg-surface-alt rounded"></div>
-						<div class="h-4 w-3/4 bg-surface-alt rounded"></div>
-					</div>
+		<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+			{#each [1, 2, 3, 4] as _}
+				<div class="bg-white rounded-lg border border-border p-4 sm:p-5 animate-pulse">
+					<div class="h-4 w-24 bg-surface-alt rounded mb-3"></div>
+					<div class="h-9 w-16 bg-surface-alt rounded"></div>
 				</div>
 			{/each}
 		</div>
@@ -106,80 +118,105 @@
 			{error}
 		</div>
 	{:else}
-		<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+		<div class="space-y-8">
 			{#each dashboard as empresa}
-				<div class="bg-white rounded-lg border border-border p-6">
-					<div class="flex items-center gap-2 mb-4">
+				{@const enlaces = esEmpresaPropia(empresa.empresa)}
+				<section>
+					<div class="flex items-center gap-2 mb-3">
 						<Building2 class="h-5 w-5 text-accent" />
-						<h2 class="text-base font-semibold text-foreground">{empresa.empresa}</h2>
+						<h2 class="text-lg font-semibold text-foreground">{empresa.empresa}</h2>
 					</div>
-					<div class="grid grid-cols-2 gap-4">
-						<div class="bg-surface rounded-lg p-3">
-							<div class="flex items-center gap-2 text-muted text-xs mb-1">
-								<Package class="h-3.5 w-3.5" />
-								<span>Total equipos</span>
-							</div>
-							<span class="text-2xl font-bold text-foreground">{empresa.total_equipos}</span>
+
+					<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4">
+						{#each [
+							{ nombre: 'Total equipos', valor: empresa.total_equipos, icono: Package, ruta: '/unidades' },
+							{ nombre: 'Bodegas activas', valor: empresa.total_bodegas, icono: Warehouse, ruta: '/bodegas' },
+							{ nombre: 'Stock consumible', valor: empresa.stock_consumible, icono: Boxes, ruta: '/reportes/stock' },
+							{ nombre: 'Bajo stock mínimo', valor: empresa.alertas.length, icono: TriangleAlert, ruta: '/reportes/stock' }
+						] as dato}
+							{@const alerta = dato.icono === TriangleAlert && dato.valor > 0}
+							<svelte:element this={enlaces ? 'a' : 'div'} href={enlaces ? dato.ruta : undefined}
+								class="bg-white rounded-lg border p-4 sm:p-5 transition-colors
+									{alerta ? 'border-amber-300' : 'border-border'} {enlaces ? 'hover:border-accent' : ''}">
+								<div class="flex items-start justify-between gap-2 text-sm text-muted mb-2">
+									<span>{dato.nombre}</span>
+									<dato.icono class="h-5 w-5 shrink-0 {alerta ? 'text-amber-600' : 'text-accent'}" />
+								</div>
+								<span class="text-3xl sm:text-4xl font-bold tabular-nums {alerta ? 'text-amber-700' : 'text-foreground'}">
+									{dato.valor.toLocaleString('es-CL')}
+								</span>
+							</svelte:element>
+						{/each}
+					</div>
+
+					<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+						<div class="bg-white rounded-lg border border-border p-4 sm:p-6">
+							<h3 class="text-base font-semibold text-foreground mb-4">Equipos por estado</h3>
+							{#if Object.keys(empresa.por_estado).length === 0}
+								<p class="text-sm text-muted">Aún no hay equipos registrados.</p>
+							{:else}
+								{@const suma = Object.values(empresa.por_estado).reduce((a, b) => a + b, 0)}
+								<ul class="space-y-3">
+									{#each Object.entries(empresa.por_estado) as [estado, cantidad]}
+										<li>
+											<svelte:element this={enlaces ? 'a' : 'div'}
+												href={enlaces ? `/unidades?estado=${encodeURIComponent(estado)}` : undefined}
+												class="block {enlaces ? 'hover:text-accent' : ''}">
+												<span class="flex items-center justify-between text-sm mb-1">
+													<span>{estado}</span>
+													<span class="font-semibold tabular-nums">{cantidad}</span>
+												</span>
+												<span class="block h-2 rounded-full bg-surface-alt overflow-hidden">
+													<span class="block h-full rounded-full {COLOR_ESTADO[estado] ?? 'bg-primary-light'}"
+														style="width: {suma ? (cantidad / suma) * 100 : 0}%"></span>
+												</span>
+											</svelte:element>
+										</li>
+									{/each}
+								</ul>
+							{/if}
 						</div>
-						<div class="bg-surface rounded-lg p-3">
-							<div class="flex items-center gap-2 text-muted text-xs mb-1">
-								<Warehouse class="h-3.5 w-3.5" />
-								<span>Bodegas activas</span>
-							</div>
-							<span class="text-2xl font-bold text-foreground">{empresa.total_bodegas}</span>
-						</div>
-						<div class="bg-surface rounded-lg p-3">
-							<div class="flex items-center gap-2 text-muted text-xs mb-1">
-								<Boxes class="h-3.5 w-3.5" />
-								<span>Stock consumible</span>
-							</div>
-							<span class="text-2xl font-bold text-foreground">{empresa.stock_consumible}</span>
+
+						<!-- CU-46: alertas de stock bajo el umbral mínimo -->
+						<div class="bg-white rounded-lg border border-border p-4 sm:p-6">
+							<h3 class="text-base font-semibold text-foreground mb-4">Alertas de stock mínimo</h3>
+							{#if empresa.alertas.length === 0}
+								<p class="text-sm text-muted">Todo el stock está sobre su mínimo.</p>
+							{:else}
+								<ul class="divide-y divide-border">
+									{#each empresa.alertas as alerta}
+										<li class="flex items-center justify-between gap-3 py-2.5 first:pt-0 text-sm">
+											<span class="min-w-0">
+												<span class="block font-medium text-foreground">{alerta.tipo_equipo}</span>
+												<span class="block text-muted">{alerta.bodega}</span>
+											</span>
+											<span class="text-right shrink-0">
+												<span class="block font-semibold text-amber-700">{alerta.cantidad_disponible} disponibles</span>
+												<span class="block text-muted">mínimo {alerta.umbral_minimo}</span>
+											</span>
+										</li>
+									{/each}
+								</ul>
+							{/if}
 						</div>
 					</div>
-					<!-- CU-46: alertas de stock bajo el umbral mínimo -->
-				{#if empresa.alertas.length > 0}
-					<div class="mt-4 bg-amber-50 border border-amber-200 rounded-md p-3">
-						<h3 class="text-xs font-semibold text-amber-800 mb-2">⚠ Alertas de stock mínimo</h3>
-						<div class="space-y-1">
-							{#each empresa.alertas as alerta}
-								<p class="text-xs text-amber-800">
-									<strong>{alerta.tipo_equipo}</strong> en {alerta.bodega}:
-									{alerta.cantidad_disponible} disponibles (umbral: {alerta.umbral_minimo})
-								</p>
-							{/each}
-						</div>
-					</div>
-				{/if}
-				{#if Object.keys(empresa.por_estado).length > 0}
-						<div class="mt-4">
-							<h3 class="text-xs font-medium text-muted mb-2">Equipos por estado</h3>
-							<div class="space-y-1.5">
-								{#each Object.entries(empresa.por_estado) as [estado, cantidad]}
-									<div class="flex items-center justify-between text-sm">
-										<span class="text-foreground">{estado}</span>
-										<span class="font-medium text-foreground">{cantidad}</span>
-									</div>
-								{/each}
-							</div>
-						</div>
-					{/if}
-				</div>
+				</section>
 			{/each}
 		</div>
 
 		{#if roles.includes('ADMIN') && !consolidado}
-			<div class="mt-4 bg-blue-50 border border-blue-200 text-blue-700 rounded-md p-4 text-sm">
+			<p class="mt-4 text-sm text-muted">
 				Para ver el dashboard consolidado de ambas empresas, tu usuario debe estar habilitado en la configuración del sistema.
-			</div>
+			</p>
 		{/if}
 	{/if}
 
 	<!-- CU-94: alertas activas (stock bajo umbral, garantía con defecto, préstamo vencido, revisión prolongada) -->
 	{#if puedeVerAlertas}
-		<div class="mt-6">
+		<div class="mt-8">
 			<div class="flex items-center gap-2 mb-3">
 				<Bell class="h-5 w-5 text-accent" />
-				<h2 class="text-base font-semibold text-foreground">Alertas activas</h2>
+				<h2 class="text-lg font-semibold text-foreground">Alertas activas</h2>
 			</div>
 
 			{#if errorAlertas}

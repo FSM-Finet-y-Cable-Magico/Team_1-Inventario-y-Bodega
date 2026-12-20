@@ -52,6 +52,10 @@
 
 	function fmtFecha(fecha: string | null): string {
 		if (!fecha) return '-';
+		// Fecha sin hora (YYYY-MM-DD): se formatea tal cual. Con new Date() se leía como UTC
+		// y en Chile mostraba el día anterior (QA 2026-12).
+		const soloFecha = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha);
+		if (soloFecha) return `${soloFecha[3]}/${soloFecha[2]}/${soloFecha[1]}`;
 		return new Date(fecha).toLocaleDateString('en-GB', {
 			day: '2-digit', month: '2-digit', year: 'numeric',
 			timeZone: 'America/Santiago'
@@ -195,10 +199,10 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+<div class="max-w-7xl mx-auto">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<h1 class="text-xl font-bold text-foreground">Transferencias</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
@@ -308,7 +312,7 @@
 			<div class="bg-red-50 border border-red-200 text-destructive text-sm rounded-md px-3 py-2">{createError}</div>
 		{/if}
 
-		<div class="grid grid-cols-2 gap-4">
+		<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 			<!-- CU-20/CU-17: la empresa origen es la del usuario autenticado -->
 			<FormField label="Empresa origen" name="emp_ori">
 				<input id="emp_ori" type="text" disabled value={empresaOrigen?.nombre ?? '—'}
@@ -325,7 +329,7 @@
 			</FormField>
 		</div>
 
-		<div class="grid grid-cols-2 gap-4">
+		<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 			<FormField label="Bodega origen" name="bod_ori" required>
 				<select id="bod_ori" required bind:value={createForm.id_bodega_origen}
 					class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white">
@@ -430,7 +434,7 @@
 				</Badge>
 			</div>
 
-			<div class="grid grid-cols-2 gap-3">
+			<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
 				<div>
 					<p class="text-xs text-muted uppercase tracking-wider mb-0.5">Empresa origen</p>
 					<p class="text-foreground">{detalle.empresa_origen}</p>

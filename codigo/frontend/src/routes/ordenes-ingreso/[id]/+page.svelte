@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { hoyEnChile } from '$lib/fechas';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -6,6 +7,9 @@
 	import type { OrdenIngreso } from '$lib/types';
 	import { userRoles } from '$lib/stores/auth';
 	import Button from '$lib/components/Button.svelte';
+	import EscanerCodigos from '$lib/components/EscanerCodigos.svelte';
+	import EscaneoMovil from '$lib/components/EscaneoMovil.svelte';
+	import type { LecturaEscaneo } from '$lib/api/index';
 	import Badge from '$lib/components/Badge.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import FormField from '$lib/components/FormField.svelte';
@@ -29,7 +33,7 @@
 
 	// CU-56: fecha de recepción efectiva, obligatoria y no futura
 	let fechaRecepcion = $state('');
-	const hoyISO = new Date().toISOString().slice(0, 10);
+	const hoyISO = hoyEnChile();
 	// CU-56 Excepción 1: sin fecha no se puede confirmar. Excepción 2: no puede ser futura.
 	const fechaRecepcionValida = $derived(!!fechaRecepcion && fechaRecepcion <= hoyISO);
 	const avisoFecha = $derived(
@@ -66,6 +70,14 @@
 	// CU-53: totales de la orden (esperado vs recibido)
 	const totalEsperado = $derived((orden?.detalles ?? []).reduce((acc, d) => acc + (d.cantidad_esperada ?? 0), 0));
 	const totalRecibido = $derived((orden?.detalles ?? []).reduce((acc, d) => acc + (d.cantidad_recibida ?? 0), 0));
+
+	// Valor del documento: solo con los ítems que lo traen
+	const conValores = $derived((orden?.detalles ?? []).some((d) => d.valor_unitario != null));
+	const faltanValores = $derived((orden?.detalles ?? []).some((d) => d.valor_unitario == null));
+	const valorTotal = $derived(
+		(orden?.detalles ?? []).reduce((acc, d) => acc + (d.valor_unitario ?? 0) * d.cantidad_esperada, 0)
+	);
+	const fmtPesos = (n: number | null | undefined) => (n == null ? '—' : `$${n.toLocaleString('es-CL')}`);
 
 	async function load() {
 		loading = true;
@@ -132,6 +144,41 @@
 		}
 		series[idDetalle] = [...series[idDetalle], valor];
 		serieBorrador[idDetalle] = '';
+	}
+
+	// Serie leída con el escáner: sube sola la cantidad recibida, sin pasar el pendiente
+	// Escaneo con el celular enlazado: la serie va al ítem cuyo campo se usó por última vez
+	// o, si no, al primer ítem con series pendientes.
+	const esEscritorio = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+	let detalleActivo = $state<number | null>(null);
+	function recibirLectura(l: LecturaEscaneo): string {
+		const conSeries = (orden?.detalles ?? []).filter((d) => d.requiere_serie_individual);
+		const faltan = (d: (typeof conSeries)[number]) => (series[d.id_detalle]?.length ?? 0) < pendiente(d);
+		const destino =
+			conSeries.find((d) => d.id_detalle === detalleActivo && faltan(d)) ?? conSeries.find(faltan);
+		if (!destino) return `Serie ${l.valor} no agregada: no quedan series pendientes.`;
+		const motivo = agregarEscaneada(destino, l.valor);
+		return motivo
+			? `Serie ${l.valor} no agregada: ${motivo}`
+			: `Serie ${l.valor} → ${destino.nombre_tipo_equipo ?? 'ítem'}`;
+	}
+
+	function agregarEscaneada(d: OrdenIngreso['detalles'][number], serie: string): string | void {
+		const id = d.id_detalle;
+		const cantidadAnterior = Number(cantidades[id] ?? 0);
+		if ((series[id]?.length ?? 0) >= cantidadAnterior) {
+			if (cantidadAnterior >= pendiente(d)) return 'Ya están todas las series pendientes de este ítem.';
+			cantidades[id] = cantidadAnterior + 1;
+		}
+		serieBorrador[id] = serie;
+		agregarSerie(id);
+		if (serieError[id]) {
+			const motivo = serieError[id];
+			serieError[id] = '';
+			serieBorrador[id] = '';
+			cantidades[id] = cantidadAnterior;
+			return motivo;
+		}
 	}
 
 	function quitarSerie(idDetalle: number, indice: number) {
@@ -222,7 +269,7 @@
 	</button>
 
 	{#if loading}
-		<div class="bg-white rounded-lg border border-border p-6 animate-pulse space-y-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 animate-pulse space-y-4">
 			<div class="h-6 w-48 bg-surface-alt rounded"></div>
 			<div class="h-4 w-full bg-surface-alt rounded"></div>
 		</div>
@@ -238,8 +285,8 @@
 		{/if}
 
 		<!-- CU-53: cabecera de la orden -->
-		<div class="bg-white rounded-lg border border-border p-6 mb-4">
-			<div class="flex items-center justify-between mb-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 mb-4">
+			<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
 				<div>
 					<h1 class="text-lg font-semibold text-foreground font-mono">{orden.correlativo}</h1>
 					<p class="text-sm text-muted">Orden de ingreso desde proveedor</p>
@@ -258,7 +305,7 @@
 			</div>
 
 			<!-- CU-53: cabecera de la orden (columnas del listado + N.o de documento) -->
-			<div class="grid grid-cols-2 gap-4 text-sm">
+			<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
 				<div>
 					<span class="text-muted">Proveedor:</span>
 					<p class="text-foreground font-medium">{orden.nombre_proveedor ?? '-'}</p>
@@ -283,6 +330,12 @@
 					<span class="text-muted">Total de ítems:</span>
 					<p class="text-foreground font-medium">{orden.detalles?.length ?? 0}</p>
 				</div>
+				{#if conValores}
+					<div>
+						<span class="text-muted">Valor de la orden:</span>
+						<p class="text-foreground font-medium">{fmtPesos(valorTotal)}{faltanValores ? ' (hay ítems sin valor)' : ''}</p>
+					</div>
+				{/if}
 			</div>
 		</div>
 
@@ -300,6 +353,10 @@
 							<th class="text-right px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Cant. recibida</th>
 							<th class="text-right px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Pendiente</th>
 							<th class="text-right px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Garantía (días)</th>
+							{#if conValores}
+								<th class="text-right px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Valor unitario</th>
+								<th class="text-right px-4 py-3 font-medium text-muted text-xs uppercase tracking-wider">Valor total</th>
+							{/if}
 						</tr>
 					</thead>
 					<tbody>
@@ -310,6 +367,10 @@
 								<td class="px-4 py-3 text-right text-muted">{d.cantidad_recibida}</td>
 								<td class="px-4 py-3 text-right text-muted">{d.cantidad_esperada - d.cantidad_recibida}</td>
 								<td class="px-4 py-3 text-right text-muted">{d.garantia_dias}</td>
+								{#if conValores}
+									<td class="px-4 py-3 text-right text-muted">{fmtPesos(d.valor_unitario)}</td>
+									<td class="px-4 py-3 text-right text-foreground">{fmtPesos(d.valor_unitario == null ? null : d.valor_unitario * d.cantidad_esperada)}</td>
+								{/if}
 							</tr>
 						{/each}
 					</tbody>
@@ -320,6 +381,10 @@
 							<td class="px-4 py-3 text-right text-foreground">{totalRecibido}</td>
 							<td class="px-4 py-3 text-right text-foreground">{totalEsperado - totalRecibido}</td>
 							<td class="px-4 py-3"></td>
+							{#if conValores}
+								<td class="px-4 py-3"></td>
+								<td class="px-4 py-3 text-right text-foreground">{fmtPesos(valorTotal)}</td>
+							{/if}
 						</tr>
 					</tfoot>
 				</table>
@@ -337,6 +402,10 @@
 		{#if recepcionError}
 			<!-- CU-54 Excepción 1: se muestra el error y no se registra la recepción -->
 			<div class="bg-red-50 border border-red-200 text-destructive text-sm rounded-md px-3 py-2">{recepcionError}</div>
+		{/if}
+
+		{#if esEscritorio && showRecepcion}
+			<EscaneoMovil contexto="recepcion" etiqueta={`Recepción ${orden?.correlativo ?? ''}`.trim()} campos={['serie']} onlectura={recibirLectura} />
 		{/if}
 
 		<p class="text-sm text-muted">
@@ -378,10 +447,13 @@
 								min={0} max={pendiente(d)} disabled={pendiente(d) === 0}
 								class="w-full px-2 py-1.5 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
 						</div>
-						<div class="sm:col-span-2 flex items-end">
+						<div class="sm:col-span-2 flex flex-wrap items-end justify-between gap-2">
 							<span class="text-xs text-muted pb-2">
 								{pendiente(d) === 0 ? 'Ítem ya completo' : `Pendiente por recibir: ${pendiente(d)}`}
 							</span>
+							{#if d.requiere_serie_individual && pendiente(d) > 0}
+								<EscanerCodigos continuo size="sm" etiqueta="Escanear series" onleido={(valor) => agregarEscaneada(d, valor)} />
+							{/if}
 						</div>
 					</div>
 
@@ -405,6 +477,7 @@
 
 							<div class="flex items-center gap-2">
 								<input type="text" bind:value={serieBorrador[d.id_detalle]} maxlength={30}
+									onfocus={() => (detalleActivo = d.id_detalle)}
 									placeholder="Ej: ABC-12345"
 									onkeydown={(e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); agregarSerie(d.id_detalle); } }}
 									class="flex-1 px-2 py-1.5 border border-border rounded-md text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary" />

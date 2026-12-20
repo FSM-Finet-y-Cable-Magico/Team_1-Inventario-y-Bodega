@@ -142,4 +142,11 @@ export class UnidadEquipo {
 
   @OneToMany(() => HistorialEstado, (historial) => historial.unidad)
   historialEstados!: HistorialEstado[];
+
+  // Producción 2026-12: valor de compra (pesos) heredado de la orden de ingreso
+  @Column({ type: 'integer', name: 'valor_unitario', nullable: true })
+  valorUnitario?: number | null;
+
+  @Column({ type: 'integer', name: 'id_orden_ingreso', nullable: true })
+  idOrdenIngreso?: number | null;
 }

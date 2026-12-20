@@ -287,7 +287,7 @@
 {/snippet}
 
 <div class="max-w-3xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<div>
 			<h1 class="text-xl font-bold text-foreground">Mi jornada</h1>
 			{#if jornada}

@@ -5,7 +5,7 @@ DO $$
 DECLARE
   t text;
   s text;
-  tablas text[] := string_to_array('asignacion_equipo_servicio bodega borrador_cierre cierre_reparacion donacion donacion_detalle historial_estado_equipo integracion_activacion integracion_cierre inventario_personal_tecnico log_auditoria movimiento_inventario notificacion orden_ingreso orden_ingreso_detalle prestamo_detalle prestamo_externo prestamo_retorno proveedor proveedor_tipo_equipo salida_bodega salida_detalle solicitud_baja stock_consumible tipo_equipo toma_inventario toma_inventario_detalle transferencia_equipo unidad_equipo', ' ');
+  tablas text[] := string_to_array('asignacion_equipo_servicio bodega borrador_cierre cierre_reparacion donacion donacion_detalle historial_estado_equipo integracion_activacion integracion_cierre inventario_personal_tecnico log_auditoria movimiento_inventario notificacion orden_ingreso orden_ingreso_detalle orden_ingreso_recepcion prestamo_detalle prestamo_externo prestamo_retorno proveedor proveedor_tipo_equipo salida_bodega salida_detalle solicitud_baja solicitud_desarrollo solicitud_desarrollo_comentario stock_consumible tipo_equipo toma_inventario toma_inventario_detalle transferencia_equipo unidad_equipo', ' ');
 BEGIN
   FOREACH t IN ARRAY tablas LOOP
     IF to_regclass('public.' || t) IS NULL THEN
@@ -31,5 +31,5 @@ $$;
 SELECT c.relname AS tabla_sin_permiso
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind = 'r'
-  AND c.relname = ANY (string_to_array('asignacion_equipo_servicio bodega borrador_cierre cierre_reparacion donacion donacion_detalle historial_estado_equipo integracion_activacion integracion_cierre inventario_personal_tecnico log_auditoria movimiento_inventario notificacion orden_ingreso orden_ingreso_detalle prestamo_detalle prestamo_externo prestamo_retorno proveedor proveedor_tipo_equipo salida_bodega salida_detalle solicitud_baja stock_consumible tipo_equipo toma_inventario toma_inventario_detalle transferencia_equipo unidad_equipo', ' '))
+  AND c.relname = ANY (string_to_array('asignacion_equipo_servicio bodega borrador_cierre cierre_reparacion donacion donacion_detalle historial_estado_equipo integracion_activacion integracion_cierre inventario_personal_tecnico log_auditoria movimiento_inventario notificacion orden_ingreso orden_ingreso_detalle orden_ingreso_recepcion prestamo_detalle prestamo_externo prestamo_retorno proveedor proveedor_tipo_equipo salida_bodega salida_detalle solicitud_baja solicitud_desarrollo solicitud_desarrollo_comentario stock_consumible tipo_equipo toma_inventario toma_inventario_detalle transferencia_equipo unidad_equipo', ' '))
   AND NOT has_table_privilege('g1_app', c.oid, 'SELECT,INSERT,UPDATE,DELETE');

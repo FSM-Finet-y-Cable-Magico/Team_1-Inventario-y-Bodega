@@ -69,10 +69,10 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+<div class="max-w-7xl mx-auto">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<h1 class="text-xl font-bold text-foreground">Toma de inventario</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar

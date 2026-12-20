@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { hoyEnChile } from '$lib/fechas';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getOrdenesIngreso, createOrdenIngreso, getProveedores, getCatalog, getWarehouses } from '$lib/api/index';
@@ -32,7 +33,7 @@
 	let tiposEquipo = $state<TipoEquipo[]>([]);
 	let bodegas = $state<Bodega[]>([]);
 
-	type ItemForm = { id_tipo_equipo: number; cantidad_esperada: number; garantia_dias: number };
+	type ItemForm = { id_tipo_equipo: number; cantidad_esperada: number; garantia_dias: number; valor_unitario: number | null };
 	let showCreate = $state(false);
 	let createForm = $state({ id_proveedor: 0, numero_documento: '', fecha_documento: '', id_empresa_destino: 0, id_bodega_destino: 0, items: [] as ItemForm[] });
 	let createError = $state('');
@@ -90,7 +91,7 @@
 	}
 
 	function addItem() {
-		createForm.items = [...createForm.items, { id_tipo_equipo: 0, cantidad_esperada: 1, garantia_dias: 0 }];
+		createForm.items = [...createForm.items, { id_tipo_equipo: 0, cantidad_esperada: 1, garantia_dias: 0, valor_unitario: null }];
 	}
 
 	function removeItem(index: number) {
@@ -147,6 +148,10 @@
 				createError = `La garantía del ítem ${i + 1} debe estar entre 0 y 3650 días.`;
 				return;
 			}
+			if (item.valor_unitario != null && (!Number.isInteger(item.valor_unitario) || item.valor_unitario < 0)) {
+				createError = `El valor unitario del ítem ${i + 1} debe ser un número entero en pesos.`;
+				return;
+			}
 		}
 
 		creating = true;
@@ -188,10 +193,10 @@
 	}
 </script>
 
-<div class="max-w-6xl mx-auto">
-	<div class="flex items-center justify-between mb-6">
+<div class="max-w-7xl mx-auto">
+	<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
 		<h1 class="text-xl font-bold text-foreground">Órdenes de ingreso</h1>
-		<div class="flex items-center gap-3">
+		<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 			<Button variant="secondary" onclick={load}>
 				<RotateCw class="h-4 w-4" />
 				Actualizar
@@ -311,7 +316,7 @@
 
 		<!-- CU-52: la fecha del documento no puede ser futura (el backend la revalida) -->
 		<FormField label="Fecha del documento" name="fechadoc" required helper="No puede ser fecha futura">
-			<input id="fechadoc" type="date" required bind:value={createForm.fecha_documento} max={new Date().toISOString().split('T')[0]}
+			<input id="fechadoc" type="date" required bind:value={createForm.fecha_documento} max={hoyEnChile()}
 				class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
 		</FormField>
 
@@ -354,7 +359,7 @@
 								</button>
 							</div>
 
-							<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+							<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
 								<div>
 									<label for="tipo_{idx}" class="block text-xs font-medium text-muted mb-1">Tipo de equipo</label>
 									<select id="tipo_{idx}" value={item.id_tipo_equipo} required
@@ -376,6 +381,12 @@
 									<input id="gar_{idx}" type="number" bind:value={item.garantia_dias} min={0} max={3650} required
 										class="w-full px-2 py-1.5 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
 										placeholder={item.id_tipo_equipo ? String(tiposEquipo.find((t) => t.id_tipo_equipo === item.id_tipo_equipo)?.garantiaDias ?? 0) : '0'} />
+								</div>
+								<div>
+									<label for="val_{idx}" class="block text-xs font-medium text-muted mb-1">Valor unitario ($, opcional)</label>
+									<input id="val_{idx}" type="number" inputmode="numeric" bind:value={item.valor_unitario} min={0} step={1}
+										class="w-full px-2 py-1.5 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+										placeholder="Según la factura" />
 								</div>
 							</div>
 						</div>

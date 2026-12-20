@@ -29,6 +29,10 @@
 
 	function fmtFecha(fecha: string | null | undefined): string {
 		if (!fecha) return '-';
+		// Fecha sin hora (YYYY-MM-DD): se formatea tal cual. Con new Date() se leía como UTC
+		// y en Chile mostraba el día anterior (QA 2026-12).
+		const soloFecha = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha);
+		if (soloFecha) return `${soloFecha[3]}/${soloFecha[2]}/${soloFecha[1]}`;
 		return new Date(fecha).toLocaleDateString('en-GB', {
 			day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Santiago'
 		});
@@ -220,7 +224,7 @@
 	{#if loading && !trabajador}
 		<div class="p-8 text-center text-sm text-muted">Cargando...</div>
 	{:else if trabajador}
-		<div class="bg-white rounded-lg border border-border p-6 mb-6">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 mb-6">
 			<div class="flex items-start justify-between gap-4 mb-4">
 				<div>
 					<h1 class="text-xl font-bold text-foreground">{trabajador.nombre_completo}</h1>

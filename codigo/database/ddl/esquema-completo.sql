@@ -569,8 +569,10 @@ CREATE TABLE public.orden_ingreso_detalle (
     cantidad_esperada integer NOT NULL,
     garantia_dias integer DEFAULT 0 NOT NULL,
     cantidad_recibida integer DEFAULT 0 NOT NULL,
+    valor_unitario integer,
     CONSTRAINT orden_ingreso_detalle_cantidad_esperada_check CHECK ((cantidad_esperada > 0)),
-    CONSTRAINT orden_ingreso_detalle_garantia_dias_check CHECK (((garantia_dias >= 0) AND (garantia_dias <= 3650)))
+    CONSTRAINT orden_ingreso_detalle_garantia_dias_check CHECK (((garantia_dias >= 0) AND (garantia_dias <= 3650))),
+    CONSTRAINT orden_ingreso_detalle_valor_unitario_check CHECK ((valor_unitario >= 0))
 );
 
 

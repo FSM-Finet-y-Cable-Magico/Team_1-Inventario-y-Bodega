@@ -10,7 +10,7 @@
 		...rest
 	} = $props();
 
-	const base = 'inline-flex items-center justify-center gap-2 font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+	const base = 'inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
 
 	const variants: Record<string, string> = {
 		primary: 'bg-accent text-white hover:bg-accent-hover',

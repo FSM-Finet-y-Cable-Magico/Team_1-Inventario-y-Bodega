@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { userRoles } from '$lib/stores/auth';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -8,6 +9,9 @@
 	import FormField from '$lib/components/FormField.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import { ArrowLeft, Save, Upload, Download, FileText } from '@lucide/svelte';
+
+	// QA 2026-12: crear, editar y desactivar es solo de ADMIN (el backend también lo exige)
+	const esAdmin = $derived($userRoles.includes('ADMIN'));
 
 	let item = $state<TipoEquipo | null>(null);
 	let loading = $state(true);
@@ -128,7 +132,7 @@
 	</button>
 
 	{#if loading}
-		<div class="bg-white rounded-lg border border-border p-6 animate-pulse space-y-4">
+		<div class="bg-white rounded-lg border border-border p-4 sm:p-6 animate-pulse space-y-4">
 			<div class="h-6 w-48 bg-surface-alt rounded"></div>
 			<div class="h-4 w-full bg-surface-alt rounded"></div>
 		</div>
@@ -149,6 +153,7 @@
 			{/if}
 
 			<form onsubmit={(e: Event) => { e.preventDefault(); handleSave(); }} class="p-6 space-y-4">
+				<fieldset disabled={!esAdmin} class="space-y-4">
 			<FormField label="Nombre" name="nom" required helper="3-80 caracteres. Si repite nombre+marca+modelo de otro tipo se mostrará el error de duplicado.">
 				<input id="nom" type="text" required minlength={3} maxlength={80} bind:value={editForm.nombre}
 					class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
@@ -165,7 +170,7 @@
 				</FormField>
 
 				<!-- CU-26: marca y modelo editables -->
-				<div class="grid grid-cols-2 gap-4">
+				<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 					<FormField label="Marca" name="mar" required helper="2-50 caracteres">
 						<input id="mar" type="text" required minlength={2} maxlength={50} bind:value={editForm.marca}
 							class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
@@ -225,12 +230,15 @@
 					class="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
 			</FormField>
 
+				</fieldset>
 				<div class="flex justify-end gap-3 pt-2">
-					<Button variant="secondary" onclick={() => goto('/catalogo')} type="button">Cancelar</Button>
-					<Button type="submit" loading={saving}>
-						<Save class="h-4 w-4" />
-						Guardar cambios
-					</Button>
+					<Button variant="secondary" onclick={() => goto('/catalogo')} type="button">{esAdmin ? 'Cancelar' : 'Volver'}</Button>
+					{#if esAdmin}
+						<Button type="submit" loading={saving}>
+							<Save class="h-4 w-4" />
+							Guardar cambios
+						</Button>
+					{/if}
 				</div>
 			</form>
 
@@ -251,11 +259,13 @@
 				{:else}
 					<p class="text-sm text-muted mb-3">Este tipo de equipo no tiene ficha técnica adjunta.</p>
 				{/if}
+				{#if esAdmin}
 				<label class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium border border-border rounded-md hover:bg-surface-alt cursor-pointer transition-colors">
 					<Upload class="h-4 w-4" />
 					{uploading ? 'Subiendo...' : item.fichaTecnicaPdfUrl ? 'Reemplazar ficha técnica (PDF, máx 5MB)' : 'Adjuntar ficha técnica (PDF, máx 5MB)'}
 					<input type="file" accept=".pdf" onchange={handlePdfUpload} class="hidden" disabled={uploading} />
 				</label>
+				{/if}
 			</div>
 		</div>
 	{/if}
